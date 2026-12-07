@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { BACKEND_URL } from "../config";
 
 const NoteDetail = () => {
   const [commentText, setCommentText] = useState("");
@@ -17,8 +18,7 @@ const NoteDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  // Se usa una URL de backend hardcodeada para evitar el error de import.meta.env
-  const API_URL = "https://glorious-cod-5g5ggj5wjj7whv5qp-3001.app.github.dev/";
+  const API_URL = BACKEND_URL;
 
   // Función para obtener el color según el tag
   const getTagColor = (tagName) => {

@@ -1,4 +1,6 @@
-const backendUrl = import.meta.env.VITE_BACKEND_URL;
+import { BACKEND_URL } from "./config";
+
+const backendUrl = BACKEND_URL;
 
 // Debug: verificar la URL del backend
 console.log("🔍 Backend URL:", backendUrl);

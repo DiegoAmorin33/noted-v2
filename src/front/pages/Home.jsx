@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
-import "/workspaces/proyecto-final-pt53-grupo3/src/front/Home.css";
+import "../Home.css";
 
 export const Home = () => {
   const { store, actions } = useGlobalReducer();
@@ -15,7 +16,7 @@ export const Home = () => {
   const [activeSearchTerm, setActiveSearchTerm] = useState("");
   const navigate = useNavigate();
 
-  const backendUrl = "https://glorious-cod-5g5ggj5wjj7whv5qp-3001.app.github.dev/";
+  const backendUrl = BACKEND_URL;
 
   useEffect(() => {
     fetchNotes();
@@ -76,7 +77,7 @@ export const Home = () => {
 
     try {
       const response = await fetch(
-        `${backendUrl}api/votes/my-vote?note_id=${noteId}`,
+        `${backendUrl}/api/votes/my-vote?note_id=${noteId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -109,7 +110,7 @@ export const Home = () => {
     }
 
     try {
-      const response = await fetch(`${backendUrl}api/vote`, {
+      const response = await fetch(`${backendUrl}/api/vote`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

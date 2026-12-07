@@ -20,16 +20,36 @@ static_file_dir = os.path.join(os.path.dirname(
 app = Flask(__name__)
 app.url_map.strict_slashes = False
 
-# Permite CORS
-CORS(app, origins="*")
+
+
+def require_env(name, dev_default):
+    """Lee una variable de entorno obligatoria.
+
+    En desarrollo usa un valor por defecto para no complicar el arranque local.
+    En producción, si falta, la app no arranca: es mejor fallar al desplegar
+    que funcionar con un secreto conocido (que está en el repo público).
+    """
+    value = os.getenv(name)
+    if value:
+        return value
+    if ENV == "development":
+        return dev_default
+    raise RuntimeError(f"Falta la variable de entorno obligatoria {name}")
+
+
+# CORS: solo los orígenes del frontend pueden llamar a la API desde el navegador.
+# FRONTEND_URL admite varias URLs separadas por comas (p. ej. producción y preview).
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in require_env("FRONTEND_URL", "http://localhost:3000").split(",")
+    if origin.strip()
+]
+CORS(app, origins=allowed_origins)
 
 # Configuración de la base de datos
-db_url = os.getenv("DATABASE_URL")
-if db_url is not None:
-    app.config['SQLALCHEMY_DATABASE_URI'] = db_url.replace(
-        "postgres://", "postgresql://")
-else:
-    app.config['SQLALCHEMY_DATABASE_URI'] = "sqlite:////tmp/test.db"
+db_url = require_env("DATABASE_URL", "sqlite:////tmp/test.db")
+app.config['SQLALCHEMY_DATABASE_URI'] = db_url.replace(
+    "postgres://", "postgresql://", 1)
 
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 MIGRATE = Migrate(app, db, compare_type=True)
@@ -38,7 +58,8 @@ db.init_app(app)
 
 bcrypt.init_app(app)
 
-app.config["JWT_SECRET_KEY"] = "clave-de-prueba-simple-sin-caracteres-raros"
+app.config["JWT_SECRET_KEY"] = require_env(
+    "JWT_SECRET_KEY", "clave-solo-para-desarrollo-local")
 app.config["JWT_CSRF_PROTECTION"] = False
 app.config["UPLOAD_FOLDER"] = "src/front/assets/img/ProfilePictures"
 
@@ -47,8 +68,10 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
 jwt = JWTManager(app)
 
-# Setup admin y commands
-setup_admin(app)
+# Flask-Admin (/admin) no tiene login: cualquiera podría ver y editar usuarios
+# y notas. Por eso solo se activa en desarrollo local, nunca en producción.
+if ENV == "development":
+    setup_admin(app)
 setup_commands(app)
 
 # Registra el blueprint de la API
