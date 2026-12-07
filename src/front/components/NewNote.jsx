@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { BACKEND_URL } from "../config";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import { useNavigate } from "react-router-dom";
 
@@ -11,7 +12,7 @@ export const NewNote = () => {
   const [showLoginErrorModal, setShowLoginErrorModal] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(true);
   const navigate = useNavigate();
-  const API_URL = import.meta.env.VITE_BACKEND_URL;
+  const API_URL = BACKEND_URL;
 
   // Hook para obtener los tags de la API al cargar el componente
   useEffect(() => {

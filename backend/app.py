@@ -1,6 +1,6 @@
 from api.routes import api, bcrypt
 import os
-from flask import Flask, request, jsonify, url_for, send_from_directory
+from flask import Flask, request, jsonify, url_for
 from flask_migrate import Migrate
 from flask_bcrypt import Bcrypt
 from flask_swagger import swagger
@@ -15,8 +15,6 @@ from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 
 ENV = "development" if os.getenv("FLASK_DEBUG") == "1" else "production"
-static_file_dir = os.path.join(os.path.dirname(
-    os.path.realpath(__file__)), '../dist/')
 app = Flask(__name__)
 app.url_map.strict_slashes = False
 
@@ -37,14 +35,17 @@ def require_env(name, dev_default):
     raise RuntimeError(f"Falta la variable de entorno obligatoria {name}")
 
 
-# CORS: solo los orígenes del frontend pueden llamar a la API desde el navegador.
-# FRONTEND_URL admite varias URLs separadas por comas (p. ej. producción y preview).
+# CORS: el front y la API comparten dominio (en Vercel con Services y en local
+# con el proxy de Vite), así que por defecto no se permite ningún otro origen.
+# Si algún día otro dominio necesita llamar a la API, se añade en FRONTEND_URL
+# (varias URLs separadas por comas), nunca con "*".
 allowed_origins = [
     origin.strip().rstrip("/")
-    for origin in require_env("FRONTEND_URL", "http://localhost:3000").split(",")
+    for origin in os.getenv("FRONTEND_URL", "").split(",")
     if origin.strip()
 ]
-CORS(app, origins=allowed_origins)
+if allowed_origins:
+    CORS(app, origins=allowed_origins)
 
 # Configuración de la base de datos
 db_url = require_env("DATABASE_URL", "sqlite:////tmp/test.db")
@@ -84,25 +85,13 @@ app.register_blueprint(api, url_prefix='/api')
 def handle_invalid_usage(error):
     return jsonify(error.to_dict()), error.status_code
 
-# generate sitemap with all your endpoints
-
-
+# En desarrollo, "/" muestra el mapa de rutas de la API.
+# El frontend lo sirve Vercel (servicio "web"), no Flask.
 @app.route('/')
 def sitemap():
     if ENV == "development":
         return generate_sitemap(app)
-    return send_from_directory(static_file_dir, 'index.html')
-
-# any other endpoint will try to serve it like a static file
-
-
-@app.route('/<path:path>', methods=['GET'])
-def serve_any_other_file(path):
-    if not os.path.isfile(os.path.join(static_file_dir, path)):
-        path = 'index.html'
-    response = send_from_directory(static_file_dir, path)
-    response.cache_control.max_age = 0  # avoid cache memory
-    return response
+    return jsonify({"msg": "Not found"}), 404
 
 
 # this only runs if `$ python src/main.py` is executed
