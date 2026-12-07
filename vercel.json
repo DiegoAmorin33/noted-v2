@@ -13,7 +13,8 @@
     },
     "api": {
       "root": "backend/",
-      "entrypoint": "app:app"
+      "entrypoint": "app:app",
+      "buildCommand": "python -m flask --app app db upgrade"
     }
   },
   "rewrites": [
