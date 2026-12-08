@@ -1,0 +1,114 @@
+/*
+ * Estilos base de Noted v2: Tailwind CSS v4 conviviendo con Bootstrap
+ * mientras migramos pantalla por pantalla.
+ *
+ * Tailwind v4 usa capas CSS nativas (@layer). Una regla que no está en
+ * ninguna capa gana siempre a las que sí lo están, así que si Bootstrap
+ * quedara fuera de las capas taparía las utilidades de Tailwind.
+ * Por eso lo metemos en su propia capa, "bootstrap", antes de "utilities":
+ * cuando una pantalla use clases de Tailwind, esas clases ganan.
+ *
+ * Prefijo "tw:": Bootstrap y Tailwind comparten nombres de clase con
+ * significados distintos (container, p-3, mt-4, h-100, collapse...). Sin
+ * prefijo, las utilidades de Tailwind cambiarían las pantallas que aún usan
+ * Bootstrap. Con prefijo, las clases de Tailwind se escriben tw:flex,
+ * tw:bg-brand-700, tw:hover:shadow-lg... Al quitar Bootstrap se elimina el
+ * prefijo de todo el código de una vez.
+ *
+ * Preflight (el reseteo de estilos de Tailwind) se queda fuera a propósito:
+ * cambiaría el aspecto de las pantallas que aún usan Bootstrap (listas sin
+ * viñetas, imágenes en bloque, botones sin fondo...). Se activará cuando
+ * quitemos Bootstrap, cambiando estas importaciones por @import "tailwindcss".
+ * Así lo indica la documentación de Tailwind: https://tailwindcss.com/docs/preflight
+ */
+@layer theme, base, bootstrap, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme) prefix(tw);
+@import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw);
+
+/*
+ * Modo oscuro con interruptor (botón de luna): la variante tw:dark: se activa
+ * cuando <html> tiene la clase "dark", en vez de seguir solo el ajuste del
+ * sistema. Sintaxis de la documentación: https://tailwindcss.com/docs/dark-mode
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Tokens de diseño: propuesta B "Post-it", en claro y en noche.
+ * Cada variable genera clases: --color-brand-700 -> tw:bg-brand-700, tw:text-brand-700...
+ * Se escriben sin prefijo; en el CSS generado aparecen como --tw-color-brand-700.
+ * Todos los pares texto/fondo indicados superan 4,5:1 (WCAG AA).
+ */
+@theme {
+  /* Tipografía: Zilla Slab para títulos (como el logo), Inter para texto. */
+  --font-display: "Zilla Slab", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Marca: azul del logo. brand-700 sobre blanco: 10,2:1. */
+  --color-brand-50: #eef3fb;
+  --color-brand-100: #d9e3f5;
+  --color-brand-500: #3b5fb0;
+  --color-brand-700: #1e3e82;
+  --color-brand-900: #142a58;
+
+  /* Acento naranja. accent-500 es el del logo: con texto blanco solo da
+     3,2:1, así que en claro los botones van en brand-700 y en noche en
+     accent-400 con texto oscuro (7,8:1). */
+  --color-accent-400: #fb923c;
+  --color-accent-500: #ec6a23;
+  --color-accent-700: #c2410c;
+
+  /* Superficies de noche: fondo, superficies y bordes. */
+  --color-night-950: #0b1220;
+  --color-night-900: #111a2e;
+  --color-night-800: #1f2a44;
+
+  /*
+   * Post-its por etiqueta. Cada color tiene:
+   *   -paper / -ink / -chip        -> nota en modo claro (fondo, texto, pastilla)
+   *   -paper-night / -ink-night / -chip-night -> la misma nota en modo noche
+   * "note-default" es el gris para etiquetas sin color: ninguna nota queda
+   * invisible, como pasaba en la v1.
+   */
+  --color-note-green-paper: #e7f6ec;
+  --color-note-green-ink: #166534;
+  --color-note-green-chip: #d6f1df;
+  --color-note-green-paper-night: #1f5138;
+  --color-note-green-ink-night: #d1fae5;
+  --color-note-green-chip-night: #2c6b4b;
+
+  --color-note-blue-paper: #e6f3fb;
+  --color-note-blue-ink: #075985;
+  --color-note-blue-chip: #d3ecf9;
+  --color-note-blue-paper-night: #1d4566;
+  --color-note-blue-ink-night: #e0f2fe;
+  --color-note-blue-chip-night: #285a82;
+
+  --color-note-orange-paper: #fdeee4;
+  --color-note-orange-ink: #9a3412;
+  --color-note-orange-chip: #fce2d2;
+  --color-note-orange-paper-night: #6b3416;
+  --color-note-orange-ink-night: #ffedd5;
+  --color-note-orange-chip-night: #874320;
+
+  --color-note-rose-paper: #fce7f0;
+  --color-note-rose-ink: #9d174d;
+  --color-note-rose-chip: #fad7e6;
+  --color-note-rose-paper-night: #63223f;
+  --color-note-rose-ink-night: #fce7f3;
+  --color-note-rose-chip-night: #7e2e52;
+
+  --color-note-default-paper: #f1f5f9;
+  --color-note-default-ink: #334155;
+  --color-note-default-chip: #e9eef3;
+  --color-note-default-paper-night: #2b3445;
+  --color-note-default-ink-night: #e5e7eb;
+  --color-note-default-chip-night: #3a4558;
+
+  /* Forma: esquinas pequeñas, como un post-it de papel. */
+  --radius-note: 6px;
+
+  /* Curva de las animaciones CSS: arranca rápido y frena suave. */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
