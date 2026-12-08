@@ -14,7 +14,7 @@
     "api": {
       "root": "backend/",
       "entrypoint": "app:app",
-      "buildCommand": "python -m flask --app app db upgrade"
+      "buildCommand": "python -m flask --app app db upgrade && python -m flask --app app seed-tags"
     }
   },
   "rewrites": [
