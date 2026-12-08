@@ -16,11 +16,12 @@ python-dotenv = "*"
 flask-cors = "*"
 gunicorn = "*"
 cloudinary = "*"
-flask-admin = "*"
+flask-admin = "<2"  # 2.x cambia la API; el panel solo se usa en desarrollo
 typing-extensions = "*"
 wtforms = "==3.1.2"
-sqlalchemy = "*"
+sqlalchemy = "<2.1"  # 2.1 es una versión menor con cambios; se actualiza en otro PR
 flask-bcrypt = "*"
+bcrypt = "<5"  # bcrypt 5 rechaza contraseñas de más de 72 bytes en vez de truncarlas
 flask-jwt-extended = "*"
 diagram = "*"
 google-auth = "*"
