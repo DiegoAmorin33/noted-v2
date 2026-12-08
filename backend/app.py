@@ -53,6 +53,10 @@ app.config['SQLALCHEMY_DATABASE_URI'] = db_url.replace(
     "postgres://", "postgresql://", 1)
 
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+# Tamaño máximo de cualquier petición (3 MB): Flask la corta antes de leerla
+# entera. La foto de perfil tiene su propio límite de 2 MB en api/storage.py.
+app.config['MAX_CONTENT_LENGTH'] = 3 * 1024 * 1024
 MIGRATE = Migrate(app, db, compare_type=True)
 db.init_app(app)
 
@@ -62,10 +66,6 @@ bcrypt.init_app(app)
 app.config["JWT_SECRET_KEY"] = require_env(
     "JWT_SECRET_KEY", "clave-solo-para-desarrollo-local")
 app.config["JWT_CSRF_PROTECTION"] = False
-app.config["UPLOAD_FOLDER"] = "src/front/assets/img/ProfilePictures"
-
-UPLOAD_FOLDER = 'src/front/assets/img/ProfilePictures'
-app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
 jwt = JWTManager(app)
 
@@ -79,6 +79,11 @@ setup_commands(app)
 app.register_blueprint(api, url_prefix='/api')
 
 # Handle/serialize errors like a JSON object
+
+
+@app.errorhandler(413)
+def handle_request_too_large(error):
+    return jsonify({"error": "La petición es demasiado grande"}), 413
 
 
 @app.errorhandler(APIException)
