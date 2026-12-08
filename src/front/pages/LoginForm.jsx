@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import useGlobalReducer from '../hooks/useGlobalReducer';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
@@ -9,6 +9,8 @@ import '../styles/auth.css';
 const LoginForm = () => {
   const { actions } = useGlobalReducer();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const sessionExpired = searchParams.get("expired") === "1";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,6 +59,11 @@ const LoginForm = () => {
   return (
     <div className="container-fluid auth-wrapper">
       <div className="auth-card p-4 p-sm-5">
+        {sessionExpired && (
+          <div className="alert alert-warning" role="alert">
+            Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.
+          </div>
+        )}
         <h3 className="auth-title mb-1">Bienvenido de nuevo</h3>
         <p className="auth-subtle text-center mb-4">Ingresa para continuar</p>
 

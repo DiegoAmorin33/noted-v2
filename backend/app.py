@@ -1,4 +1,5 @@
 from api.routes import api, bcrypt
+import datetime
 import os
 from flask import Flask, request, jsonify, url_for
 from flask_migrate import Migrate
@@ -67,7 +68,25 @@ app.config["JWT_SECRET_KEY"] = require_env(
     "JWT_SECRET_KEY", "clave-solo-para-desarrollo-local")
 app.config["JWT_CSRF_PROTECTION"] = False
 
+# La sesión (el token JWT) dura 1 hora. Por defecto flask-jwt-extended usa
+# 15 minutos; se fija aquí para que sea una decisión visible y no un valor oculto.
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = datetime.timedelta(hours=1)
+
 jwt = JWTManager(app)
+
+
+# Respuestas de sesión con un formato fijo: el front mira "code" para saber
+# que tiene que cerrar la sesión, en vez de depender del texto del mensaje.
+@jwt.expired_token_loader
+def expired_token_callback(_jwt_header, _jwt_payload):
+    return jsonify({"msg": "Tu sesión ha caducado", "code": "token_expired"}), 401
+
+
+@jwt.invalid_token_loader
+def invalid_token_callback(_reason):
+    # El motivo exacto se omite a propósito: no hay que dar pistas a quien
+    # manipula tokens (OWASP A07).
+    return jsonify({"msg": "Sesión no válida", "code": "token_invalid"}), 401
 
 # Flask-Admin (/admin) no tiene login: cualquiera podría ver y editar usuarios
 # y notas. Por eso solo se activa en desarrollo local, nunca en producción.
