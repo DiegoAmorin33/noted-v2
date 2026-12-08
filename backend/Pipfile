@@ -4,6 +4,7 @@ url = "https://pypi.org/simple"
 verify_ssl = true
 
 [dev-packages]
+pytest = "*"
 
 [packages]
 flask = "*"
@@ -24,6 +25,7 @@ flask-jwt-extended = "*"
 diagram = "*"
 google-auth = "*"
 requests = "*"
+vercel-blob = "*"
 
 [requires]
 python_version = "3.13"
