@@ -1,0 +1,71 @@
+# Integración continua de Noted v2.
+# Se ejecuta en cada pull request hacia main y en cada push a main.
+# Si un job falla, la protección de la rama main impide fusionar el PR.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Solo lectura: la CI no necesita escribir en el repositorio.
+permissions:
+  contents: read
+
+# Si subes otro commit al mismo PR, se cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (pytest + pip-audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pipenv
+
+      - name: Instalar pipenv y pip-audit
+        run: pip install pipenv pip-audit
+
+      # --deploy falla si Pipfile.lock no coincide con Pipfile.
+      - name: Instalar dependencias
+        run: pipenv install --dev --deploy
+
+      - name: Tests
+        run: pipenv run pytest -q
+
+      # Revisa las dependencias de producción contra la base de vulnerabilidades de PyPI.
+      - name: Auditoría de dependencias
+        run: |
+          pipenv requirements > /tmp/requirements.txt
+          pip-audit -r /tmp/requirements.txt
+
+  frontend:
+    name: Frontend (build + npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      # Falla solo con vulnerabilidades altas o críticas.
+      - name: Auditoría de dependencias
+        run: npm audit --audit-level=high
