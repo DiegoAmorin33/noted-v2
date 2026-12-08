@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, url_for, Blueprint, redirect, flash, send_from_directory
+from flask import Flask, request, jsonify, url_for, Blueprint, redirect, flash, current_app
 from api.models import db, User, Notes, Tags, Comments, Votes
 from api.utils import generate_sitemap, APIException
 from flask_cors import CORS
@@ -7,7 +7,14 @@ from flask_jwt_extended import create_access_token
 from flask_jwt_extended import jwt_required, get_jwt_identity
 import datetime
 import os
-from werkzeug.utils import secure_filename
+from vercel.blob import BlobError
+
+from api.storage import (
+    MAX_PHOTO_BYTES,
+    delete_profile_picture,
+    detect_image_type,
+    upload_profile_picture as upload_profile_picture_to_blob,
+)
 
 from api.models import UserNoteFavorites
 from google.auth.transport import requests as google_requests
@@ -18,100 +25,58 @@ bcrypt = Bcrypt()
 
 
 
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg'}
-
-def allowed_file(filename):
-    return '.' in filename and \
-           filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+def profile_picture_url(user):
+    """URL pública de la foto de perfil del usuario, o None si no tiene."""
+    if user.profile_image_url and user.profile_image_url.startswith("https://"):
+        return user.profile_image_url
+    # Fotos antiguas guardadas como nombre de archivo en el disco del servidor:
+    # en Vercel ya no existen, así que se tratan como si no hubiera foto.
+    return None
 
 
 @api.route('/profile/upload-picture', methods=['POST'])
 @jwt_required()
 def upload_profile_picture():
-    current_user_id = get_jwt_identity()
+    current_user_id = int(get_jwt_identity())
+    user = db.session.get(User, current_user_id)
+    if not user:
+        return jsonify({"error": "Usuario no encontrado"}), 404
 
-    # Check if the post request has the file part
-    if 'file' not in request.files:
-        return jsonify({"error": "No file part in the request"}), 400
+    file = request.files.get('file')
+    if file is None or file.filename == '':
+        return jsonify({"error": "No se ha enviado ninguna imagen"}), 400
 
-    file = request.files['file']
+    # Se lee como máximo un byte más del límite: si sobra, el archivo es grande.
+    data = file.stream.read(MAX_PHOTO_BYTES + 1)
+    if len(data) > MAX_PHOTO_BYTES:
+        return jsonify({"error": "La imagen no puede superar los 2 MB"}), 413
 
-    # If user does not select file, browser submits empty file without filename
-    if file.filename == '':
-        return jsonify({"error": "No file selected"}), 400
+    image_type = detect_image_type(data)
+    if image_type is None:
+        return jsonify({"error": "Solo se admiten imágenes PNG o JPEG"}), 400
 
-    if file and allowed_file(file.filename):
-        # Create a unique filename using user ID and timestamp
-        file_extension = file.filename.rsplit('.', 1)[1].lower()
-        filename = f"user_{current_user_id}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.{file_extension}"
-        filename = secure_filename(filename)
-
-        # Ensure upload directory exists
-        # Use absolute path to avoid issues with relative paths
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        upload_folder = os.path.join(base_dir, 'src', 'front', 'assets', 'img', 'ProfilePictures')
-        
-        print(f"📁 Base directory: {base_dir}")
-        print(f"📁 Upload folder: {upload_folder}")
-        
-        if not os.path.exists(upload_folder):
-            print(f"📁 Creating upload directory: {upload_folder}")
-            os.makedirs(upload_folder, exist_ok=True)
-
-        # Save the file
-        file_path = os.path.join(upload_folder, filename)
-        print(f"💾 Saving file to: {file_path}")
-        file.save(file_path)
-        
-        # Verify file was saved
-        if os.path.exists(file_path):
-            print(f"✅ File saved successfully: {file_path}")
-            print(f"📏 File size: {os.path.getsize(file_path)} bytes")
-        else:
-            print(f"❌ File was not saved: {file_path}")
-
-        # Update user's profile_image_url in database
-        user = User.query.get(current_user_id)
-        if user:
-            user.profile_image_url = filename
-            db.session.commit()
-            print(f"✅ Database updated with filename: {filename}")
-
-        return jsonify({
-            "message": "File uploaded successfully",
-            "filename": filename,
-            "file_path": f"/api/profile/picture/{filename}"
-        }), 200
-    else:
-        return jsonify({"error": "File type not allowed. Only PNG, JPG and JPEG files are allowed."}), 400
-
-
-@api.route('/profile/picture/<filename>', methods=['GET'])
-def get_profile_picture(filename):
     try:
-        # Use the same absolute path as in upload
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        upload_folder = os.path.join(base_dir, 'src', 'front', 'assets', 'img', 'ProfilePictures')
-        
-        # Debug: Check if file exists
-        file_path = os.path.join(upload_folder, filename)
-        print(f"🔍 Looking for file: {file_path}")
-        print(f"🔍 File exists: {os.path.exists(file_path)}")
-        print(f"📁 Upload folder: {upload_folder}")
-        
-        if not os.path.exists(file_path):
-            print(f"❌ File not found: {file_path}")
-            # List files in directory for debugging
-            if os.path.exists(upload_folder):
-                files = os.listdir(upload_folder)
-                print(f"📋 Files in directory: {files}")
-            return jsonify({"error": "File not found"}), 404
-            
-        print(f"✅ Serving file: {file_path}")
-        return send_from_directory(upload_folder, filename)
-    except Exception as e:
-        print(f"❌ Error serving file: {str(e)}")
-        return jsonify({"error": f"Error serving file: {str(e)}"}), 500
+        new_url = upload_profile_picture_to_blob(current_user_id, data, image_type)
+    except BlobError:
+        # El detalle va al log del servidor, no al usuario (OWASP A10).
+        current_app.logger.exception("Error al subir la foto de perfil a Blob")
+        return jsonify({"error": "No se pudo guardar la imagen. Inténtalo más tarde."}), 502
+
+    old_url = user.profile_image_url
+    user.profile_image_url = new_url
+    db.session.commit()
+
+    # La foto anterior se borra después de guardar la nueva, para no dejar
+    # nunca al usuario sin foto si algo falla a mitad.
+    try:
+        delete_profile_picture(old_url)
+    except BlobError:
+        current_app.logger.warning("No se pudo borrar la foto anterior de Blob")
+
+    return jsonify({
+        "message": "Foto de perfil actualizada",
+        "profile_picture_url": new_url,
+    }), 200
 
 
 @api.route('/profile/my-picture', methods=['GET'])
@@ -123,11 +88,11 @@ def get_my_profile_picture():
     if not user:
         return jsonify({"error": "User not found"}), 404
 
-    if user.profile_image_url:
+    url = profile_picture_url(user)
+    if url:
         return jsonify({
             "has_picture": True,
-            "filename": user.profile_image_url,
-            "file_path": f"/api/profile/picture/{user.profile_image_url}"
+            "profile_picture_url": url,
         }), 200
     else:
         return jsonify({
@@ -361,9 +326,7 @@ def get_profile():
     if user is None:
         return jsonify({"error": "Usuario no encontrado"}), 404
 
-    profile_picture_url = None
-    if user.profile_image_url:
-        profile_picture_url = f"/api/profile/picture/{user.profile_image_url}"
+    picture_url = profile_picture_url(user)
 
     return jsonify({
         "id": user.id,
@@ -372,8 +335,8 @@ def get_profile():
         "last_name": user.last_name,
         "email": user.email,
         "bio": user.bio or "",
-        "profile_picture_url": profile_picture_url,
-        "has_profile_picture": bool(user.profile_image_url)
+        "profile_picture_url": picture_url,
+        "has_profile_picture": bool(picture_url)
     })
 
 # MAIN NUEVO ENDPOINT: Obtener notas del usuario actual
@@ -459,18 +422,12 @@ def remove_profile_picture():
     if not user.profile_image_url:
         return jsonify({"error": "No hay foto de perfil para eliminar"}), 400
 
-    # Optional: Delete the physical file from the server
     try:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        upload_folder = os.path.join(base_dir, 'src', 'front', 'assets', 'img', 'ProfilePictures')
-        file_path = os.path.join(upload_folder, user.profile_image_url)
-        
-        if os.path.exists(file_path):
-            os.remove(file_path)
-            print(f"✅ Physical file deleted: {file_path}")
-    except Exception as e:
-        print(f"⚠️ Could not delete physical file: {str(e)}")
-        # Continue anyway, as the main goal is to remove from database
+        delete_profile_picture(user.profile_image_url)
+    except BlobError:
+        # Si Blob falla, se quita igualmente de la base de datos: el usuario
+        # deja de ver la foto, y el archivo huérfano se puede limpiar después.
+        current_app.logger.warning("No se pudo borrar la foto de Blob")
 
     # Remove from database
     user.profile_image_url = None
