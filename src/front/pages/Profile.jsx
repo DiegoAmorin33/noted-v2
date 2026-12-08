@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BACKEND_URL } from "../config";
 import { Link, useNavigate } from "react-router-dom";
 
 const Profile = () => {
@@ -55,7 +56,7 @@ const Profile = () => {
 
   // Debug: Verificar todas las variables de entorno
   console.log("🔍 Environment variables:", {
-    VITE_BACKEND_URL: import.meta.env.VITE_BACKEND_URL,
+    VITE_BACKEND_URL: BACKEND_URL,
     VITE_BASENAME: import.meta.env.VITE_BASENAME,
     MODE: import.meta.env.MODE,
     DEV: import.meta.env.DEV,
@@ -96,7 +97,7 @@ const Profile = () => {
       }
 
       // URL CORRECTA - sin doble slash
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      const backendUrl = BACKEND_URL;
       const url = `${backendUrl}/api/profile`.replace(/([^:]\/)\/+/g, "$1");
 
       console.log("🌐 Fetching profile from:", url);
@@ -163,7 +164,7 @@ const Profile = () => {
     formData.append("file", file);
 
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      const backendUrl = BACKEND_URL;
       const url = `${backendUrl}api/profile/upload-picture`;
 
       console.log("Upload details:", {
@@ -243,7 +244,7 @@ const Profile = () => {
     }
 
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      const backendUrl = BACKEND_URL;
       const url = `${backendUrl}/api/profile/remove-picture`.replace(/([^:]\/)\/+/g, "$1");
 
       const response = await fetch(url, {
@@ -282,7 +283,7 @@ const Profile = () => {
         return;
       }
 
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      const backendUrl = BACKEND_URL;
       const url = `${backendUrl}/api/profile/bio`.replace(/([^:]\/)\/+/g, "$1");
 
       console.log("🌐 Updating bio at:", url);
@@ -322,7 +323,7 @@ const Profile = () => {
       }
 
       // URL CORRECTA para las notas del usuario
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      const backendUrl = BACKEND_URL;
       const url = `${backendUrl}/api/profile/notes`.replace(
         /([^:]\/)\/+/g,
         "$1"
@@ -370,9 +371,9 @@ const Profile = () => {
   console.log("🖼️ Profile picture debug:", {
     hasUserProfile: !!userProfile,
     profilePictureUrl: userProfile?.profile_picture_url,
-    backendUrl: import.meta.env.VITE_BACKEND_URL,
+    backendUrl: BACKEND_URL,
     fullImageUrl: userProfile?.profile_picture_url
-      ? `${import.meta.env.VITE_BACKEND_URL}${userProfile.profile_picture_url}`
+      ? `${BACKEND_URL}${userProfile.profile_picture_url}`
       : null,
   });
 
@@ -436,7 +437,7 @@ const Profile = () => {
                       >
                         {userProfile?.profile_picture_url ? (
                           <img
-                            src={`${import.meta.env.VITE_BACKEND_URL}${
+                            src={`${BACKEND_URL}${
                               userProfile.profile_picture_url
                             }`.replace(/([^:]\/)\/+/g, "$1")}
                             alt="Profile"

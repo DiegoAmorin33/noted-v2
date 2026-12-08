@@ -1,0 +1,100 @@
+from api.routes import api, bcrypt
+import os
+from flask import Flask, request, jsonify, url_for
+from flask_migrate import Migrate
+from flask_bcrypt import Bcrypt
+from flask_swagger import swagger
+
+from api.utils import APIException, generate_sitemap
+from api.models import db
+
+
+from api.admin import setup_admin
+from api.commands import setup_commands
+from flask_jwt_extended import JWTManager
+from flask_cors import CORS
+
+ENV = "development" if os.getenv("FLASK_DEBUG") == "1" else "production"
+app = Flask(__name__)
+app.url_map.strict_slashes = False
+
+
+
+def require_env(name, dev_default):
+    """Lee una variable de entorno obligatoria.
+
+    En desarrollo usa un valor por defecto para no complicar el arranque local.
+    En producción, si falta, la app no arranca: es mejor fallar al desplegar
+    que funcionar con un secreto conocido (que está en el repo público).
+    """
+    value = os.getenv(name)
+    if value:
+        return value
+    if ENV == "development":
+        return dev_default
+    raise RuntimeError(f"Falta la variable de entorno obligatoria {name}")
+
+
+# CORS: el front y la API comparten dominio (en Vercel con Services y en local
+# con el proxy de Vite), así que por defecto no se permite ningún otro origen.
+# Si algún día otro dominio necesita llamar a la API, se añade en FRONTEND_URL
+# (varias URLs separadas por comas), nunca con "*".
+allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("FRONTEND_URL", "").split(",")
+    if origin.strip()
+]
+if allowed_origins:
+    CORS(app, origins=allowed_origins)
+
+# Configuración de la base de datos
+db_url = require_env("DATABASE_URL", "sqlite:////tmp/test.db")
+app.config['SQLALCHEMY_DATABASE_URI'] = db_url.replace(
+    "postgres://", "postgresql://", 1)
+
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+MIGRATE = Migrate(app, db, compare_type=True)
+db.init_app(app)
+
+
+bcrypt.init_app(app)
+
+app.config["JWT_SECRET_KEY"] = require_env(
+    "JWT_SECRET_KEY", "clave-solo-para-desarrollo-local")
+app.config["JWT_CSRF_PROTECTION"] = False
+app.config["UPLOAD_FOLDER"] = "src/front/assets/img/ProfilePictures"
+
+UPLOAD_FOLDER = 'src/front/assets/img/ProfilePictures'
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+
+jwt = JWTManager(app)
+
+# Flask-Admin (/admin) no tiene login: cualquiera podría ver y editar usuarios
+# y notas. Por eso solo se activa en desarrollo local, nunca en producción.
+if ENV == "development":
+    setup_admin(app)
+setup_commands(app)
+
+# Registra el blueprint de la API
+app.register_blueprint(api, url_prefix='/api')
+
+# Handle/serialize errors like a JSON object
+
+
+@app.errorhandler(APIException)
+def handle_invalid_usage(error):
+    return jsonify(error.to_dict()), error.status_code
+
+# En desarrollo, "/" muestra el mapa de rutas de la API.
+# El frontend lo sirve Vercel (servicio "web"), no Flask.
+@app.route('/')
+def sitemap():
+    if ENV == "development":
+        return generate_sitemap(app)
+    return jsonify({"msg": "Not found"}), 404
+
+
+# this only runs if `$ python src/main.py` is executed
+if __name__ == '__main__':
+    PORT = int(os.environ.get('PORT', 3001))
+    app.run(host='0.0.0.0', port=PORT, debug=True)
