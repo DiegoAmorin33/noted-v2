@@ -57,12 +57,15 @@
 		"@fortawesome/free-solid-svg-icons": "^7.0.1",
 		"@fortawesome/react-fontawesome": "^3.0.2",
 		"@react-oauth/google": "^0.12.2",
+		"@tailwindcss/vite": "^4.3.5",
 		"bootstrap": "^5.3.8",
+		"motion": "^15.0.2",
 		"prop-types": "^15.8.1",
 		"react": "^18.2.0",
 		"react-bootstrap": "^2.10.10",
 		"react-dom": "^18.2.0",
 		"react-icons": "^5.5.0",
-		"react-router-dom": "^7.18.7"
+		"react-router-dom": "^7.18.7",
+		"tailwindcss": "^4.3.5"
 	}
 }
