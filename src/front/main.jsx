@@ -9,8 +9,12 @@ import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { MotionConfig } from 'motion/react';
 import { installSessionInterceptor } from './session';
+import { applyTheme, getInitialTheme } from './hooks/useTheme';
 
 installSessionInterceptor();
+
+// El tema se aplica antes de pintar la app para que no parpadee en claro.
+applyTheme(getInitialTheme());
 
 const GOOGLE_CLIENT_ID = "413075624594-02qpect45v5o3uarjnkr42ldob11s4lk.apps.googleusercontent.com";
 

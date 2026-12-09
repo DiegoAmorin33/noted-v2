@@ -1,103 +1,279 @@
-import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
+import { FiChevronDown, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiX } from "react-icons/fi";
 import useGlobalReducer from "../hooks/useGlobalReducer";
-import NewNote from "./NewNote";
-import { Dropdown } from 'react-bootstrap';
+import { useTheme } from "../hooks/useTheme";
+import NewNote, { NEW_NOTE_MODAL_ID } from "./NewNote";
 import logo from "../assets/img/logo3.png";
+import logoWhite from "../assets/img/logo2.png";
+
+// Clases reutilizadas. Llevan el prefijo tw: mientras convivamos con Bootstrap.
+const focusRing =
+  "tw:outline-none tw:focus-visible:ring-2 tw:focus-visible:ring-brand-500 tw:focus-visible:ring-offset-2 tw:dark:focus-visible:ring-accent-400 tw:dark:focus-visible:ring-offset-night-950";
+// tw:motion-safe: solo anima si la persona no pidió reducir movimiento.
+const pressable = "tw:motion-safe:transition tw:motion-safe:active:scale-95";
+const btnBase = `tw:inline-flex tw:items-center tw:justify-center tw:gap-2 tw:min-h-11 tw:rounded-full tw:px-4 tw:text-[15px] tw:font-semibold tw:no-underline tw:cursor-pointer ${focusRing} ${pressable}`;
+const btnPrimary = `${btnBase} tw:border-0 tw:bg-brand-700 tw:text-white tw:hover:bg-brand-900 tw:dark:bg-accent-400 tw:dark:text-gray-900 tw:dark:hover:bg-accent-500`;
+const btnGhost = `${btnBase} tw:border tw:border-solid tw:border-slate-300 tw:bg-transparent tw:text-brand-700 tw:hover:bg-brand-50 tw:dark:border-slate-600 tw:dark:text-gray-100 tw:dark:hover:bg-night-800`;
+const textLink = `tw:inline-flex tw:items-center tw:min-h-11 tw:rounded-full tw:px-3 tw:text-[15px] tw:font-medium tw:no-underline tw:text-gray-600 tw:hover:text-brand-700 tw:dark:text-gray-300 tw:dark:hover:text-white ${focusRing}`;
+const iconBtn = `tw:inline-flex tw:items-center tw:justify-center tw:size-11 tw:rounded-full tw:border tw:border-solid tw:border-slate-300 tw:bg-transparent tw:text-brand-700 tw:cursor-pointer tw:hover:bg-brand-50 tw:dark:border-slate-600 tw:dark:text-gray-100 tw:dark:hover:bg-night-800 ${focusRing} ${pressable}`;
+
+// Animaciones de Motion. Con <MotionConfig reducedMotion="user"> (main.jsx),
+// quien tenga activado "reducir movimiento" solo verá el fundido, sin desplazamiento.
+const dropIn = {
+  initial: { opacity: 0, y: -8 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -8 },
+  transition: { duration: 0.18, ease: "easeOut" },
+};
+
+// Botón de luna/sol. El icono gira y entra con un pequeño fundido al cambiar.
+const ThemeToggle = () => {
+  const { isDark, toggleTheme } = useTheme();
+  const label = isDark ? "Activar modo claro" : "Activar modo oscuro";
+  return (
+    <button type="button" onClick={toggleTheme} aria-label={label} title={label} className={iconBtn}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={isDark ? "sun" : "moon"}
+          initial={{ opacity: 0, rotate: -90, scale: 0.6 }}
+          animate={{ opacity: 1, rotate: 0, scale: 1 }}
+          exit={{ opacity: 0, rotate: 90, scale: 0.6 }}
+          transition={{ duration: 0.2 }}
+          className="tw:flex"
+          aria-hidden="true"
+        >
+          {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
+        </motion.span>
+      </AnimatePresence>
+    </button>
+  );
+};
+
+// Botón "Nueva nota": abre el modal de NewNote (aún con Bootstrap).
+const NewNoteButton = ({ className = "" }) => (
+  <button
+    type="button"
+    data-bs-toggle="modal"
+    data-bs-target={`#${NEW_NOTE_MODAL_ID}`}
+    className={`${btnPrimary} ${className}`}
+  >
+    <FiPlus size={18} aria-hidden="true" />
+    Nueva nota
+  </button>
+);
+
+// Menú de favoritos para escritorio: se cierra al hacer clic fuera o con Escape.
+const FavoritesMenu = ({ favorites }) => {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) setOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapperRef} className="tw:relative">
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls="favorites-menu"
+        className={btnGhost}
+      >
+        <FiStar size={18} aria-hidden="true" />
+        Favoritos
+        <span className="tw:rounded-full tw:bg-brand-50 tw:px-2 tw:text-xs tw:text-brand-700 tw:dark:bg-night-800 tw:dark:text-gray-100">
+          {favorites.length}
+        </span>
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.18 }} className="tw:flex" aria-hidden="true">
+          <FiChevronDown size={16} />
+        </motion.span>
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id="favorites-menu"
+            {...dropIn}
+            className="tw:absolute tw:right-0 tw:z-50 tw:mt-2 tw:w-72 tw:overflow-hidden tw:rounded-xl tw:border tw:border-solid tw:border-slate-200 tw:bg-white tw:shadow-xl tw:dark:border-night-800 tw:dark:bg-night-900"
+          >
+            <ul className="tw:m-0 tw:max-h-72 tw:list-none tw:overflow-y-auto tw:p-2">
+              {favorites.length === 0 && (
+                <li className="tw:px-3 tw:py-2 tw:text-sm tw:text-gray-600 tw:dark:text-gray-300">
+                  Aún no tienes favoritos
+                </li>
+              )}
+              {favorites.map((note) => (
+                <li key={note.note_id}>
+                  <Link
+                    to={`/noteDetail/${note.note_id}`}
+                    onClick={() => setOpen(false)}
+                    className={`tw:block tw:truncate tw:rounded-lg tw:px-3 tw:py-2 tw:text-sm tw:no-underline tw:text-gray-800 tw:hover:bg-brand-50 tw:dark:text-gray-100 tw:dark:hover:bg-night-800 ${focusRing}`}
+                  >
+                    {note.title || "Sin título"}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link
+              to="/favorites"
+              onClick={() => setOpen(false)}
+              className={`tw:block tw:border-0 tw:border-t tw:border-solid tw:border-slate-200 tw:px-5 tw:py-3 tw:text-sm tw:font-semibold tw:no-underline tw:text-brand-700 tw:hover:bg-brand-50 tw:dark:border-night-800 tw:dark:text-accent-400 tw:dark:hover:bg-night-800 ${focusRing}`}
+            >
+              Ver todos mis favoritos
+            </Link>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
 
 export const Navbar = () => {
-    const { store, actions } = useGlobalReducer();
-    const navigate = useNavigate();
+  const { store, actions } = useGlobalReducer();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const isLoggedIn = Boolean(store.token);
+  const username = store.user?.username;
 
-    const handleLogout = () => {
-        actions.logout();
-        navigate("/");
-    };
+  // Al recargar la página hay token pero no usuario: lo pedimos para mostrar
+  // el nombre (en la v1 aparecía "Hola ..." para siempre).
+  useEffect(() => {
+    if (store.token && !store.user) actions.getUser(store.token);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.token, store.user]);
 
-    return (
-        <header className="navbar-custom">
-            <div className="container d-flex align-items-center justify-content-between py-3">
+  // El menú móvil se cierra al cambiar de página.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
-                {/* Logo */}
-                <Link to="/" className="navbar-logo text-decoration-none">
-                    <img
-                        src={logo}
-                        alt="Logo MyApp"
-                        className="d-inline-block align-top"
-                        style={{ height: "40px" }}
-                    />
-                </Link>
+  const handleLogout = () => {
+    actions.logout();
+    setMenuOpen(false);
+    navigate("/");
+  };
 
-                {/* Menu */}
-                <div className="d-flex align-items-center gap-3 flex-wrap">
-                    {store.token ? (
-                        <>
-                            <span className="username me-2">
-                                Hola {store.user ? store.user.username : '...'}
-                            </span>
+  return (
+    <>
+    <header className="ui-v2 tw:sticky tw:top-0 tw:z-40 tw:border-0 tw:border-b tw:border-solid tw:border-slate-200 tw:bg-white/90 tw:font-sans tw:backdrop-blur tw:dark:border-night-800 tw:dark:bg-night-950">
+      <div className="tw:mx-auto tw:flex tw:max-w-6xl tw:items-center tw:justify-between tw:gap-3 tw:px-4 tw:py-3 tw:sm:px-6">
+        {/* Logo: versión de color en claro y blanca en noche */}
+        <Link to="/" aria-label="Noted, ir al inicio" className={`tw:flex tw:rounded-md ${focusRing}`}>
+          <img src={logo} alt="" className="tw:h-8 tw:w-auto tw:dark:hidden tw:sm:h-9" />
+          <img src={logoWhite} alt="" className="tw:hidden tw:h-8 tw:w-auto tw:dark:block tw:sm:h-9" />
+        </Link>
 
-                            {/* Favoritos */}
-                            <Dropdown>
-                                <Dropdown.Toggle id="favoritesDropdown">
-                                    Favoritos ({store.favorites.length})
-                                </Dropdown.Toggle>
-                                <Dropdown.Menu style={{ maxHeight: "300px", overflowY: "auto" }}>
-                                    {store.favorites.length === 0 && (
-                                        <Dropdown.ItemText className="text-muted">
-                                            No tienes favoritos
-                                        </Dropdown.ItemText>
-                                    )}
-                                    {store.favorites.map(note => (
-                                        <Dropdown.Item
-                                            as={Link}
-                                            to={`/noteDetail/${note.note_id}`}
-                                            key={note.note_id}
-                                        >
-                                            {note.title || "Sin título"}
-                                        </Dropdown.Item>
-                                    ))}
-                                    <Dropdown.Divider />
-                                    <Dropdown.Item
-                                        as={Link}
-                                        to="/favorites"
-                                        className="text-warning fw-bold"
-                                    >
-                                        Ver todos mis favoritos ⭐
-                                    </Dropdown.Item>
-                                </Dropdown.Menu>
-                            </Dropdown>
+        {/* Escritorio */}
+        <nav aria-label="Principal" className="tw:hidden tw:items-center tw:gap-2 tw:md:flex">
+          {isLoggedIn ? (
+            <>
+              <FavoritesMenu favorites={store.favorites} />
+              <NavLink to="/profile" className={btnGhost}>
+                <FiUser size={18} aria-hidden="true" />
+                {username || "Mi perfil"}
+              </NavLink>
+              <NewNoteButton />
+              <button type="button" onClick={handleLogout} aria-label="Cerrar sesión" title="Cerrar sesión" className={iconBtn}>
+                <FiLogOut size={19} aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <>
+              <NavLink to="/about" className={textLink}>Sobre nosotros</NavLink>
+              <Link to="/login" className={btnGhost}>Iniciar sesión</Link>
+              <Link to="/RegisterForm" className={btnPrimary}>Crear cuenta</Link>
+            </>
+          )}
+          <ThemeToggle />
+        </nav>
 
-                            {/* Perfil */}
-                            <Link to="/profile" className="btn btn-outline-primary btn-sm">
-                                Perfil
-                            </Link>
+        {/* Móvil: luna + botón de menú */}
+        <div className="tw:flex tw:items-center tw:gap-2 tw:md:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
+            className={iconBtn}
+          >
+            {menuOpen ? <FiX size={20} aria-hidden="true" /> : <FiMenu size={20} aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
 
-                            {/* Nueva nota */}
-                            <NewNote />
-
-                            {/* Logout */}
-                            <button
-                                onClick={handleLogout}
-                                className="btn btn-danger btn-sm"
-                            >
-                                Cerrar Sesión
-                            </button>
-                        </>
-                    ) : (
-                        <>
-                            <Link to="/about" className="nav-link navbar-link">
-                                Sobre nosotros
-                            </Link>
-                            <Link to="/login" className="btn btn-outline-primary btn-sm">
-                                Iniciar Sesión
-                            </Link>
-                            <Link to="/RegisterForm" className="btn btn-primary btn-sm">
-                                Registrarse
-                            </Link>
-                        </>
-                    )}
-                </div>
+      {/* Panel del menú móvil: se despliega con altura y fundido */}
+      <AnimatePresence initial={false}>
+        {menuOpen && (
+          <motion.nav
+            id="mobile-menu"
+            aria-label="Principal"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="tw:overflow-hidden tw:border-0 tw:border-t tw:border-solid tw:border-slate-200 tw:md:hidden tw:dark:border-night-800"
+          >
+            <div className="tw:flex tw:flex-col tw:gap-2 tw:px-4 tw:py-4">
+              {isLoggedIn ? (
+                <>
+                  <p className="tw:m-0 tw:px-1 tw:text-sm tw:text-gray-600 tw:dark:text-gray-300">
+                    Sesión iniciada como <strong className="tw:text-gray-900 tw:dark:text-white">{username || "…"}</strong>
+                  </p>
+                  <NewNoteButton className="tw:w-full" />
+                  <Link to="/favorites" className={`${btnGhost} tw:w-full`}>
+                    <FiStar size={18} aria-hidden="true" />
+                    Favoritos ({store.favorites.length})
+                  </Link>
+                  <Link to="/profile" className={`${btnGhost} tw:w-full`}>
+                    <FiUser size={18} aria-hidden="true" />
+                    Mi perfil
+                  </Link>
+                  <button type="button" onClick={handleLogout} className={`${btnGhost} tw:w-full`}>
+                    <FiLogOut size={18} aria-hidden="true" />
+                    Cerrar sesión
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link to="/RegisterForm" className={`${btnPrimary} tw:w-full`}>Crear cuenta</Link>
+                  <Link to="/login" className={`${btnGhost} tw:w-full`}>Iniciar sesión</Link>
+                  <Link to="/about" className={`${btnGhost} tw:w-full`}>Sobre nosotros</Link>
+                </>
+              )}
             </div>
-        </header>
-    );
+          </motion.nav>
+        )}
+      </AnimatePresence>
+
+    </header>
+
+    {/* Un único modal de "Nueva nota" para toda la página. Va fuera del
+        <header>: su desenfoque de fondo (backdrop-blur) haría que el modal,
+        que usa position: fixed, se colocara respecto al header y no a la ventana. */}
+    {isLoggedIn && <NewNote showTrigger={false} />}
+    </>
+  );
 };

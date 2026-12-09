@@ -20,8 +20,12 @@
  * viñetas, imágenes en bloque, botones sin fondo...). Se activará cuando
  * quitemos Bootstrap, cambiando estas importaciones por @import "tailwindcss".
  * Así lo indica la documentación de Tailwind: https://tailwindcss.com/docs/preflight
+ *
+ * Capa "legacy": reglas globales de la v1 que deben perder frente a Tailwind
+ * (por ejemplo, la fuente Zilla Slab aplicada a todo con * en Home.css).
+ * Se envuelven en @layer legacy { ... } en su propio archivo.
  */
-@layer theme, base, bootstrap, components, utilities;
+@layer theme, base, bootstrap, legacy, components, utilities;
 
 @import "tailwindcss/theme.css" layer(theme) prefix(tw);
 @import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
@@ -111,4 +115,17 @@
 
   /* Curva de las animaciones CSS: arranca rápido y frena suave. */
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/*
+ * Zonas ya rediseñadas: añade la clase "ui-v2" al contenedor.
+ * La regla global de la v1 (* { font-family: Zilla Slab }) se aplica a cada
+ * elemento, así que sin esto los hijos no heredarían la fuente del contenedor.
+ * Esta capa va después de "legacy", así que aquí gana la herencia.
+ * Se podrá borrar cuando desaparezca la regla de Home.css.
+ */
+@layer components {
+  .ui-v2 * {
+    font-family: inherit;
+  }
 }
