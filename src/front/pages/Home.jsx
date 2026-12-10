@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import PropTypes from "prop-types";
+import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, stagger } from "motion/react";
+import { FiAlertCircle, FiInbox, FiSearch } from "react-icons/fi";
+import NoteCard from "../components/NoteCard";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -210,83 +214,6 @@ export const Home = () => {
     }
   };
 
-  const truncateText = (text, maxLength = 150) => {
-    if (!text) return "";
-    if (text.length <= maxLength) return text;
-    return text.substring(0, maxLength) + "...";
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return "Fecha no disponible";
-
-    try {
-      const date = new Date(dateString);
-
-      if (isNaN(date.getTime())) return "Fecha inválida";
-
-      const day = date.getDate();
-      const month = date.getMonth() + 1;
-      const hours = date.getHours();
-      const minutes = date.getMinutes();
-
-      const formattedDay = day < 10 ? `0${day}` : day;
-      const formattedMonth = month < 10 ? `0${month}` : month;
-      const formattedHours = hours < 10 ? `0${hours}` : hours;
-      const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
-
-      return `${formattedDay}/${formattedMonth} ${formattedHours}:${formattedMinutes}`;
-    } catch (error) {
-      console.error("Error formateando fecha:", error);
-      return "Error en fecha";
-    }
-  };
-
-  const getTagColorClass = (tags) => {
-    if (!tags || tags.length === 0) return "";
-    
-    const firstTag = typeof tags[0] === 'object' ? tags[0].name : tags[0];
-    
-    switch(firstTag.toLowerCase()) {
-      case 'deportes':
-        return 'orange';
-      case 'culinario':
-        return 'blue';
-      case 'salud mental':
-        return 'green';
-      case 'relaciones amorosas':
-        return 'rose';
-      default:
-        return '';
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="container mt-4">
-        <div className="text-center">
-          <div className="spinner-border text-primary" role="status">
-            <span className="visually-hidden">Cargando...</span>
-          </div>
-          <p className="mt-2">Cargando notas...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="container mt-4">
-        <div className="alert alert-danger" role="alert">
-          <h4 className="alert-heading">Error al cargar las notas</h4>
-          <p>{error}</p>
-          <button className="btn btn-primary" onClick={fetchNotes}>
-            Reintentar
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const filteredNotes = notes.filter((note) => {
     if (!activeSearchTerm.trim()) return true;
     const title = (note.title || "").toLowerCase();
@@ -295,9 +222,7 @@ export const Home = () => {
 
   const sortedNotes = [...filteredNotes].sort((a, b) => {
     if (sortOption === "recent") {
-      return (
-        new Date(b.created_at || b.date) - new Date(a.created_at || a.date)
-      );
+      return new Date(b.created_at || b.date) - new Date(a.created_at || a.date);
     }
     if (sortOption === "voted") {
       const votesA = (a.positive_votes || 0) - (a.negative_votes || 0);
@@ -320,248 +245,230 @@ export const Home = () => {
     setActiveSearchTerm("");
   };
 
+  const countLabel = activeSearchTerm
+    ? `${sortedNotes.length} de ${notes.length} ${notes.length === 1 ? "nota" : "notas"}`
+    : `${notes.length} ${notes.length === 1 ? "nota" : "notas"}`;
+
   return (
-    <div className="container mt-4">
-      <div className="row mb-4">
-        <div className="col-12">
-          <div className="d-flex justify-content-between align-items-center">
-            <h1 className="h2">Notas de la Comunidad</h1>
-            <span className="badge bg-secondary">
-              {activeSearchTerm
-                ? `${sortedNotes.length} de ${notes.length}`
-                : notes.length}{" "}
-              {notes.length === 1 ? "nota" : "notas"}
+    <div className="ui-v2 tw:min-h-[70vh] tw:bg-white tw:font-sans tw:text-gray-900 tw:dark:bg-night-950 tw:dark:text-gray-100">
+      <div className="tw:mx-auto tw:max-w-6xl tw:px-4 tw:pt-10 tw:pb-16 tw:sm:px-6">
+        {/* Cabecera */}
+        <motion.header
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
+          className="tw:flex tw:flex-wrap tw:items-end tw:justify-between tw:gap-3"
+        >
+          <div>
+            <h1 className="tw:m-0 tw:font-display tw:text-4xl tw:font-bold tw:text-brand-700 tw:dark:text-white">
+              Notas de la comunidad
+            </h1>
+            <p className="tw:mt-2 tw:mb-0 tw:text-gray-600 tw:dark:text-gray-400">
+              Descubre lo que la comunidad está compartiendo
+            </p>
+          </div>
+          {!loading && !error && (
+            <span className="tw:rounded-full tw:bg-gray-100 tw:px-3 tw:py-1 tw:text-sm tw:font-semibold tw:text-gray-700 tw:dark:bg-night-800 tw:dark:text-gray-300">
+              {countLabel}
             </span>
-          </div>
-          <p className="text-muted">
-            Descubre lo que la comunidad está compartiendo
-          </p>
-        </div>
-      </div>
+          )}
+        </motion.header>
 
-      <div className="mb-3 d-flex align-items-center gap-2">
-        <label htmlFor="sortSelect" className="fw-semibold">
-          Ordenar por:
-        </label>
-        <select
-          id="sortSelect"
-          className="form-select w-auto"
-          value={sortOption}
-          onChange={(e) => setSortOption(e.target.value)}
-        >
-          <option value="recent">Más recientes</option>
-          <option value="voted">Más votadas</option>
-          <option value="commented">Más comentadas</option>
-        </select>
-      </div>
-
-      <div className="mb-3">
-        <form
-          onSubmit={handleSearch}
-          className="d-flex gap-2"
-          style={{ maxWidth: "400px" }}
-        >
-          <input
-            className="form-control form-control-sm"
-            type="search"
-            placeholder="Buscar en títulos de notas..."
-            aria-label="Search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-          <button className="btn btn-outline-primary btn-sm" type="submit">
-            <i className="fas fa-search"></i>
-          </button>
-          {activeSearchTerm && (
-            <button
-              className="btn btn-outline-secondary btn-sm"
-              type="button"
-              onClick={clearSearch}
-            >
-              Limpiar
+        {/* Buscador y orden */}
+        <div className="tw:mt-8 tw:flex tw:flex-col tw:gap-4 tw:md:flex-row tw:md:items-center tw:md:justify-between">
+          <form onSubmit={handleSearch} role="search" className="tw:flex tw:w-full tw:max-w-md tw:items-center tw:gap-2">
+            <label htmlFor="note-search" className="tw:sr-only">
+              Buscar en títulos de notas
+            </label>
+            <div className="tw:relative tw:flex-1">
+              <FiSearch
+                aria-hidden="true"
+                className="tw:pointer-events-none tw:absolute tw:top-1/2 tw:left-4 tw:-translate-y-1/2 tw:text-gray-500 tw:dark:text-gray-400"
+              />
+              <input
+                id="note-search"
+                type="search"
+                placeholder="Buscar en títulos de notas…"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className={`tw:h-11 tw:w-full tw:rounded-full tw:border tw:border-gray-300 tw:bg-white tw:pr-4 tw:pl-11 tw:text-[15px] tw:text-gray-900 tw:placeholder:text-gray-500 tw:dark:border-night-800 tw:dark:bg-night-900 tw:dark:text-gray-100 tw:dark:placeholder:text-gray-400 ${focusRing}`}
+              />
+            </div>
+            <button type="submit" className={`${btnPrimary} ${focusRing}`}>
+              Buscar
             </button>
-          )}
-        </form>
-        {activeSearchTerm && (
-          <small className="text-muted mt-1 d-block">
-            Mostrando {sortedNotes.length} resultado
-            {sortedNotes.length !== 1 ? "s" : ""} para "{activeSearchTerm}"
-          </small>
-        )}
-      </div>
+          </form>
 
-      {sortedNotes.length === 0 ? (
-        <div className="text-center py-5">
-          <div className="mb-4">
-            <i className="fas fa-sticky-note fa-4x text-muted"></i>
-          </div>
-          {activeSearchTerm ? (
-            <>
-              <h3 className="text-muted">No se encontraron notas</h3>
-              <p className="text-muted">
-                No hay notas que coincidan con "{activeSearchTerm}"
-              </p>
-              <button className="btn btn-outline-primary" onClick={clearSearch}>
-                Ver todas las notas
-              </button>
-            </>
-          ) : (
-            <>
-              <h3 className="text-muted">No hay notas todavía</h3>
-              <p className="text-muted">
-                Sé el primero en compartir algo con la comunidad
-              </p>
-            </>
-          )}
-        </div>
-      ) : (
-        <div className="cards"> 
-          <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-            {sortedNotes.map((note) => {
-              const colorClass = getTagColorClass(note.tags);
-              
+          <div
+            role="group"
+            aria-label="Ordenar notas"
+            className="tw:inline-flex tw:w-fit tw:rounded-full tw:bg-gray-100 tw:p-1 tw:dark:bg-night-900"
+          >
+            {SORT_OPTIONS.map((opt) => {
+              const active = sortOption === opt.value;
               return (
-                <div key={note.note_id || note.id} className="col">
-                  <div 
-                    className={`card h-100 shadow-sm d-flex flex-column ${colorClass}`}
-                    style={{
-                      width: "100%",
-                      maxWidth: "24rem",
-                      transition: "transform 0.2s, box-shadow 0.2s",
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.transform = "translateY(-5px)";
-                      e.currentTarget.style.boxShadow = "0 4px 15px rgba(0,0,0,0.2)";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.transform = "translateY(0)";
-                      e.currentTarget.style.boxShadow = "0 1px 3px rgba(0,0,0,0.12)";
-                    }}
-                  >
-                    <div className="card-body d-flex flex-column">
-                      <div className="d-flex justify-content-between align-items-start mb-2">
-                        <h5 className="card-title text-truncate" title={note.title}>
-                          {note.title || "Sin título"}
-                        </h5>
-                        {note.is_anonymous && (
-                          <span className="badge bg-info ms-2">Anónimo</span>
-                        )}
-                      </div>
-
-                      <p className="card-text">
-                        {truncateText(note.content)}
-                      </p>
-
-                      {note.tags && note.tags.length > 0 && (
-                        <div className="mb-3">
-                          <div className="d-flex flex-wrap gap-1">
-                            {note.tags.map((tag, index) => (
-                              <span
-                                key={index}
-                                className="badge bg-light text-dark"
-                                style={{ fontSize: "0.75rem" }}
-                              >
-                                {typeof tag === "object" ? tag.name : tag}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="mt-auto">
-                        <small className="text-light opacity-75">
-                          <i className="fas fa-clock me-1"></i>
-                          {formatDate(note.created_at || note.date)}
-                        </small>
-
-                        {note.user && !note.is_anonymous && (
-                          <div className="mt-1">
-                            <small className="text-light opacity-75">
-                              <i className="fas fa-user me-1"></i>
-                              {note.user.username ||
-                                (note.user.first_name && note.user.last_name
-                                  ? `${note.user.first_name} ${note.user.last_name}`
-                                  : "Usuario")}
-                            </small>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  
-                    <div className="card-footer bg-transparent border-top-0">
-                      <div className="d-flex justify-content-between align-items-center">
-                        <Link
-                          to={`/noteDetail/${note.note_id || note.id}`}
-                          className="btn btn-outline-light btn-sm"
-                        >
-                          Leer más
-                        </Link>
-
-                        <div className="d-flex gap-2 align-items-center">
-                          <button
-                            className={`btn btn-sm ${
-                              isNoteFavorited(note.note_id || note.id)
-                                ? "btn-warning"
-                                : "btn-outline-light"
-                            }`}
-                            onClick={() => toggleFavorite(note)}
-                            title={
-                              isNoteFavorited(note.note_id || note.id)
-                                ? "Quitar de favoritos"
-                                : "Agregar a favoritos"
-                            }
-                          >
-                            <i className="fas fa-star"></i>
-                          </button>
-
-                          <button
-                            className={`btn btn-sm ${
-                              userVotes[note.note_id || note.id] === 1
-                                ? "btn-success"
-                                : "btn-outline-light"
-                            }`}
-                            onClick={() => handleVote(note.note_id || note.id, 1)}
-                            title="Votar positivamente"
-                          >
-                            <i className="fas fa-thumbs-up"></i>
-                            <span className="ms-1">{note.positive_votes || 0}</span>
-                          </button>
-
-                          <button
-                            className={`btn btn-sm ${
-                              userVotes[note.note_id || note.id] === -1
-                                ? "btn-danger"
-                                : "btn-outline-light"
-                            }`}
-                            onClick={() => handleVote(note.note_id || note.id, -1)}
-                            title="Votar negativamente"
-                          >
-                            <i className="fas fa-thumbs-down"></i>
-                            <span className="ms-1">{note.negative_votes || 0}</span>
-                          </button>
-
-                          <small className="text-light opacity-75">
-                            <i className="fas fa-comment me-1"></i>
-                            {note.comments_count || 0}
-                          </small>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSortOption(opt.value)}
+                  className={`tw:relative tw:min-h-10 tw:whitespace-nowrap tw:rounded-full tw:border-0 tw:bg-transparent tw:px-3 tw:text-[13px] tw:sm:px-4 tw:sm:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
+                    active
+                      ? "tw:text-white tw:dark:text-gray-900"
+                      : "tw:text-gray-700 tw:hover:text-gray-900 tw:dark:text-gray-300 tw:dark:hover:text-white"
+                  }`}
+                >
+                  {/* La pastilla de fondo se desliza entre opciones (layoutId) */}
+                  {active && (
+                    <motion.span
+                      layoutId="sort-pill"
+                      className="tw:absolute tw:inset-0 tw:rounded-full tw:bg-brand-700 tw:dark:bg-accent-400"
+                      transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                    />
+                  )}
+                  <span className="tw:relative">{opt.label}</span>
+                </button>
               );
             })}
           </div>
         </div>
-      )}
 
-      {sortedNotes.length > 0 && (
-        <div className="text-center mt-5">
-          <button className="btn btn-outline-secondary" disabled>
-            Cargar más notas
-          </button>
+        <AnimatePresence>
+          {activeSearchTerm && (
+            <motion.p
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="tw:mt-3 tw:mb-0 tw:flex tw:items-center tw:gap-2 tw:overflow-hidden tw:text-sm tw:text-gray-600 tw:dark:text-gray-400"
+            >
+              {sortedNotes.length} resultado{sortedNotes.length !== 1 ? "s" : ""} para “{activeSearchTerm}”
+              <button type="button" onClick={clearSearch} className={`${textLink} ${focusRing}`}>
+                Limpiar
+              </button>
+            </motion.p>
+          )}
+        </AnimatePresence>
+
+        {/* Contenido: cargando, error, vacío o la lista */}
+        <div className="tw:mt-8" aria-live="polite" aria-busy={loading}>
+          {loading ? (
+            <SkeletonGrid />
+          ) : error ? (
+            <StateMessage
+              icon={<FiAlertCircle size={40} aria-hidden="true" />}
+              title="No pudimos cargar las notas"
+              text={error}
+              action={
+                <button type="button" onClick={fetchNotes} className={`${btnPrimary} ${focusRing}`}>
+                  Reintentar
+                </button>
+              }
+            />
+          ) : sortedNotes.length === 0 ? (
+            activeSearchTerm ? (
+              <StateMessage
+                icon={<FiSearch size={40} aria-hidden="true" />}
+                title="No se encontraron notas"
+                text={`No hay notas que coincidan con “${activeSearchTerm}”.`}
+                action={
+                  <button type="button" onClick={clearSearch} className={`${btnPrimary} ${focusRing}`}>
+                    Ver todas las notas
+                  </button>
+                }
+              />
+            ) : (
+              <StateMessage
+                icon={<FiInbox size={40} aria-hidden="true" />}
+                title="No hay notas todavía"
+                text="Sé el primero en compartir algo con la comunidad."
+              />
+            )
+          ) : (
+            // La lista hace aparecer sus notas una tras otra (stagger).
+            <motion.ul
+              initial="hidden"
+              animate="shown"
+              variants={{ shown: { transition: { delayChildren: stagger(0.06) } } }}
+              className="tw:m-0 tw:grid tw:list-none tw:grid-cols-1 tw:gap-7 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3"
+            >
+              <AnimatePresence mode="popLayout">
+                {sortedNotes.map((note, index) => {
+                  const id = note.note_id || note.id;
+                  return (
+                    <NoteCard
+                      key={id}
+                      note={note}
+                      index={index}
+                      userVote={userVotes[id] || 0}
+                      isFavorite={isNoteFavorited(id)}
+                      onVote={handleVote}
+                      onToggleFavorite={toggleFavorite}
+                    />
+                  );
+                })}
+              </AnimatePresence>
+            </motion.ul>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
+};
+
+// ---------- Piezas pequeñas de la página ----------
+
+const SORT_OPTIONS = [
+  { value: "recent", label: "Recientes" },
+  { value: "voted", label: "Más votadas" },
+  { value: "commented", label: "Más comentadas" },
+];
+
+const focusRing =
+  "tw:outline-none tw:focus-visible:ring-2 tw:focus-visible:ring-brand-500 tw:focus-visible:ring-offset-2 tw:dark:focus-visible:ring-accent-400 tw:dark:focus-visible:ring-offset-night-950";
+
+const btnPrimary =
+  "tw:inline-flex tw:h-11 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-brand-700 tw:px-5 tw:text-sm tw:font-semibold tw:text-white tw:cursor-pointer tw:hover:bg-brand-900 tw:dark:bg-accent-400 tw:dark:text-gray-900 tw:dark:hover:bg-accent-500 tw:motion-safe:transition tw:motion-safe:active:scale-95";
+
+const textLink =
+  "tw:rounded tw:border-0 tw:bg-transparent tw:p-0 tw:font-semibold tw:text-brand-700 tw:underline tw:cursor-pointer tw:dark:text-accent-400";
+
+// Esqueletos: la forma de las tarjetas mientras llegan los datos, en vez de
+// un spinner. motion-safe:animate-pulse respeta "reducir movimiento".
+const SkeletonGrid = () => (
+  <ul className="tw:m-0 tw:grid tw:list-none tw:grid-cols-1 tw:gap-7 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3">
+    <li className="tw:sr-only">Cargando notas…</li>
+    {Array.from({ length: 6 }).map((_, i) => (
+      <li
+        key={i}
+        aria-hidden="true"
+        className="tw:flex tw:min-h-60 tw:flex-col tw:gap-3 tw:rounded-note tw:bg-gray-100 tw:p-5 tw:motion-safe:animate-pulse tw:dark:bg-night-900"
+      >
+        <div className="tw:h-6 tw:w-24 tw:rounded-full tw:bg-gray-200 tw:dark:bg-night-800" />
+        <div className="tw:h-6 tw:w-3/4 tw:rounded tw:bg-gray-200 tw:dark:bg-night-800" />
+        <div className="tw:h-4 tw:w-full tw:rounded tw:bg-gray-200 tw:dark:bg-night-800" />
+        <div className="tw:h-4 tw:w-5/6 tw:rounded tw:bg-gray-200 tw:dark:bg-night-800" />
+        <div className="tw:mt-auto tw:h-4 tw:w-1/2 tw:rounded tw:bg-gray-200 tw:dark:bg-night-800" />
+      </li>
+    ))}
+  </ul>
+);
+
+const StateMessage = ({ icon, title, text, action }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    className="tw:mx-auto tw:flex tw:max-w-md tw:flex-col tw:items-center tw:gap-3 tw:py-16 tw:text-center"
+  >
+    <span className="tw:text-gray-400 tw:dark:text-gray-500">{icon}</span>
+    <h2 className="tw:m-0 tw:font-display tw:text-2xl tw:font-bold">{title}</h2>
+    <p className="tw:m-0 tw:text-gray-600 tw:dark:text-gray-400">{text}</p>
+    {action}
+  </motion.div>
+);
+
+StateMessage.propTypes = {
+  icon: PropTypes.node,
+  title: PropTypes.string.isRequired,
+  text: PropTypes.string,
+  action: PropTypes.node,
 };

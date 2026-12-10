@@ -1,0 +1,159 @@
+import React from "react";
+import PropTypes from "prop-types";
+import { Link } from "react-router-dom";
+import { motion } from "motion/react";
+import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp } from "react-icons/fi";
+import { getNotePalette, getTagName } from "../lib/notePalette";
+import { formatExact, formatRelative } from "../lib/dates";
+
+// Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
+//
+// Animaciones (Motion):
+// - variants "hidden"/"shown": la entrada la coordina la lista del inicio,
+//   que hace aparecer las notas una tras otra.
+// - layout: al reordenar o filtrar, la nota se desliza a su nuevo sitio.
+// - whileHover / whileTap: se levanta al pasar el ratón y se hunde al pulsar.
+// Con "reducir movimiento" activado, MotionConfig (main.jsx) quita los
+// desplazamientos y deja solo los fundidos.
+
+export const noteCardVariants = {
+  hidden: { opacity: 0, y: 16 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } },
+  exit: { opacity: 0, scale: 0.95, transition: { duration: 0.15 } },
+};
+
+// Leve giro de cada post-it, siempre el mismo para la misma nota.
+const TILTS = [-1.2, 0.8, -0.6, 1, -0.9, 0.7];
+
+const focusRing =
+  "tw:outline-none tw:focus-visible:ring-2 tw:focus-visible:ring-brand-500 tw:dark:focus-visible:ring-accent-400";
+
+// Botón de acción pequeño (votos, favorito). "active" lo resalta.
+const ActionButton = ({ active, label, onClick, children }) => (
+  <motion.button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    aria-pressed={active}
+    title={label}
+    whileTap={{ scale: 0.85 }}
+    className={`tw:inline-flex tw:min-h-11 tw:min-w-11 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-full tw:border-0 tw:px-2.5 tw:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
+      active
+        ? "tw:bg-white/80 tw:text-brand-700 tw:dark:bg-white/15 tw:dark:text-white"
+        : "tw:bg-transparent tw:text-current tw:opacity-80 tw:hover:opacity-100 tw:hover:bg-white/50 tw:dark:hover:bg-white/10"
+    }`}
+  >
+    {children}
+  </motion.button>
+);
+
+ActionButton.propTypes = {
+  active: PropTypes.bool,
+  label: PropTypes.string.isRequired,
+  onClick: PropTypes.func,
+  children: PropTypes.node,
+};
+
+// forwardRef: AnimatePresence (modo "popLayout") necesita medir cada nota con
+// una ref para sacarla del flujo mientras se anima su salida. En React 18 un
+// componente función solo recibe refs si se envuelve en forwardRef.
+export const NoteCard = React.forwardRef(function NoteCard(
+  { note, index = 0, userVote = 0, isFavorite = false, onVote, onToggleFavorite },
+  ref
+) {
+  const id = note.note_id ?? note.id;
+  const palette = getNotePalette(note.tags);
+  const tagName = getTagName(note.tags?.[0]);
+  const date = note.created_at || note.date;
+  const author =
+    note.user && !note.is_anonymous
+      ? note.user.username ||
+        (note.user.first_name && note.user.last_name ? `${note.user.first_name} ${note.user.last_name}` : "Usuario")
+      : "Anónimo";
+  const tilt = TILTS[Number(id) % TILTS.length] || TILTS[index % TILTS.length];
+
+  return (
+    <motion.li
+      ref={ref}
+      layout
+      variants={noteCardVariants}
+      exit="exit"
+      className="tw:list-none"
+      style={{ rotate: tilt }}
+      whileHover={{ y: -4, rotate: 0, transition: { duration: 0.2 } }}
+    >
+      <article
+        className={`ui-v2 tw:flex tw:h-full tw:min-h-60 tw:flex-col tw:gap-3 tw:rounded-note tw:p-5 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
+      >
+        <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
+          <span className={`tw:rounded-full tw:px-2.5 tw:py-1 tw:text-xs tw:font-semibold tw:tracking-wide ${palette.chip}`}>
+            {tagName || "Sin etiqueta"}
+          </span>
+          <ActionButton
+            active={isFavorite}
+            label={isFavorite ? "Quitar de favoritos" : "Guardar en favoritos"}
+            onClick={() => onToggleFavorite?.(note)}
+          >
+            {/* El icono hace un pequeño "pop" cuando se marca */}
+            <motion.span
+              key={isFavorite ? "on" : "off"}
+              initial={isFavorite ? { scale: 0.6 } : false}
+              animate={{ scale: 1 }}
+              transition={{ type: "spring", stiffness: 500, damping: 15 }}
+              className="tw:flex"
+              aria-hidden="true"
+            >
+              <FiStar size={18} className={isFavorite ? "tw:fill-amber-400 tw:text-amber-500" : ""} />
+            </motion.span>
+          </ActionButton>
+        </div>
+
+        <h2 className="tw:m-0 tw:line-clamp-2 tw:font-display tw:text-xl tw:font-bold tw:leading-tight">
+          <Link
+            to={`/noteDetail/${id}`}
+            className={`tw:rounded tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
+          >
+            {note.title || "Sin título"}
+          </Link>
+        </h2>
+
+        <p className="tw:m-0 tw:line-clamp-3 tw:text-[15px] tw:leading-relaxed tw:opacity-90">{note.content}</p>
+
+        <div className="tw:mt-auto tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:pt-1">
+          <span className="tw:text-[13px] tw:opacity-85" title={formatExact(date)}>
+            {author} · <time dateTime={date}>{formatRelative(date)}</time>
+          </span>
+          <div className="tw:flex tw:items-center">
+            <ActionButton active={userVote === 1} label="Me gusta" onClick={() => onVote?.(id, 1)}>
+              <FiThumbsUp size={17} aria-hidden="true" />
+              <span>{note.positive_votes || 0}</span>
+            </ActionButton>
+            <ActionButton active={userVote === -1} label="No me gusta" onClick={() => onVote?.(id, -1)}>
+              <FiThumbsDown size={17} aria-hidden="true" />
+              <span>{note.negative_votes || 0}</span>
+            </ActionButton>
+            <Link
+              to={`/noteDetail/${id}`}
+              aria-label={`Comentarios (${note.comments_count || 0})`}
+              className={`tw:inline-flex tw:min-h-11 tw:items-center tw:gap-1.5 tw:rounded-full tw:px-2.5 tw:text-sm tw:font-semibold tw:text-current tw:no-underline tw:opacity-80 tw:hover:opacity-100 ${focusRing}`}
+            >
+              <FiMessageSquare size={17} aria-hidden="true" />
+              <span>{note.comments_count || 0}</span>
+            </Link>
+          </div>
+        </div>
+      </article>
+    </motion.li>
+  );
+});
+
+NoteCard.propTypes = {
+  note: PropTypes.object.isRequired,
+  index: PropTypes.number,
+  userVote: PropTypes.number,
+  isFavorite: PropTypes.bool,
+  onVote: PropTypes.func,
+  onToggleFavorite: PropTypes.func,
+};
+
+export default NoteCard;

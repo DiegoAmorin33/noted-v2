@@ -128,4 +128,10 @@
   .ui-v2 * {
     font-family: inherit;
   }
+
+  /* En modo noche, el fondo de toda la página (también debajo del footer)
+     es azul noche. Va en "components", que gana a la capa de Bootstrap. */
+  html.dark body {
+    background-color: var(--color-night-950);
+  }
 }
