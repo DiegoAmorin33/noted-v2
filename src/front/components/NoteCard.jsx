@@ -20,10 +20,14 @@ export const noteCardVariants = {
   hidden: { opacity: 0, y: 16 },
   shown: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } },
   exit: { opacity: 0, scale: 0.95, transition: { duration: 0.15 } },
+  // Nota recién llegada: aparece como una burbuja que "brota" (escala desde
+  // pequeña con un muelle) y las demás se apartan gracias a "layout".
+  bubble: { opacity: 0, scale: 0.2 },
+  popped: { opacity: 1, scale: 1, transition: { type: "spring", stiffness: 260, damping: 18 } },
 };
 
 // Leve giro de cada post-it, siempre el mismo para la misma nota.
-const TILTS = [-1.2, 0.8, -0.6, 1, -0.9, 0.7];
+const TILTS = [-0.9, 0.6, -0.5, 0.8, -0.7, 0.5];
 
 const focusRing =
   "tw:outline-none tw:focus-visible:ring-2 tw:focus-visible:ring-brand-500 tw:dark:focus-visible:ring-accent-400";
@@ -37,7 +41,7 @@ const ActionButton = ({ active, label, onClick, children }) => (
     aria-pressed={active}
     title={label}
     whileTap={{ scale: 0.85 }}
-    className={`tw:inline-flex tw:min-h-11 tw:min-w-11 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-full tw:border-0 tw:px-2.5 tw:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
+    className={`tw:inline-flex tw:min-h-11 tw:min-w-11 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-full tw:border-0 tw:px-2 tw:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
       active
         ? "tw:bg-white/80 tw:text-brand-700 tw:dark:bg-white/15 tw:dark:text-white"
         : "tw:bg-transparent tw:text-current tw:opacity-80 tw:hover:opacity-100 tw:hover:bg-white/50 tw:dark:hover:bg-white/10"
@@ -58,7 +62,7 @@ ActionButton.propTypes = {
 // una ref para sacarla del flujo mientras se anima su salida. En React 18 un
 // componente función solo recibe refs si se envuelve en forwardRef.
 export const NoteCard = React.forwardRef(function NoteCard(
-  { note, index = 0, userVote = 0, isFavorite = false, onVote, onToggleFavorite },
+  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, onVote, onToggleFavorite },
   ref
 ) {
   const id = note.note_id ?? note.id;
@@ -77,13 +81,16 @@ export const NoteCard = React.forwardRef(function NoteCard(
       ref={ref}
       layout
       variants={noteCardVariants}
+      // Las notas nuevas no esperan a la lista: se animan solas como burbuja.
+      initial={isNew ? "bubble" : undefined}
+      animate={isNew ? "popped" : undefined}
       exit="exit"
       className="tw:list-none"
       style={{ rotate: tilt }}
       whileHover={{ y: -4, rotate: 0, transition: { duration: 0.2 } }}
     >
       <article
-        className={`ui-v2 tw:flex tw:h-full tw:min-h-60 tw:flex-col tw:gap-3 tw:rounded-note tw:p-5 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
+        className={`ui-v2 tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
           <span className={`tw:rounded-full tw:px-2.5 tw:py-1 tw:text-xs tw:font-semibold tw:tracking-wide ${palette.chip}`}>
@@ -108,7 +115,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
           </ActionButton>
         </div>
 
-        <h2 className="tw:m-0 tw:line-clamp-2 tw:font-display tw:text-xl tw:font-bold tw:leading-tight">
+        <h2 className="tw:m-0 tw:line-clamp-2 tw:font-display tw:text-lg tw:font-bold tw:leading-tight">
           <Link
             to={`/noteDetail/${id}`}
             className={`tw:rounded tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
@@ -117,13 +124,13 @@ export const NoteCard = React.forwardRef(function NoteCard(
           </Link>
         </h2>
 
-        <p className="tw:m-0 tw:line-clamp-3 tw:text-[15px] tw:leading-relaxed tw:opacity-90">{note.content}</p>
+        <p className="tw:m-0 tw:line-clamp-4 tw:text-sm tw:leading-relaxed tw:opacity-90">{note.content}</p>
 
-        <div className="tw:mt-auto tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-2 tw:pt-1">
-          <span className="tw:text-[13px] tw:opacity-85" title={formatExact(date)}>
+        <div className="tw:mt-auto tw:flex tw:flex-col tw:gap-1 tw:pt-1">
+          <span className="tw:truncate tw:text-[13px] tw:opacity-85" title={formatExact(date)}>
             {author} · <time dateTime={date}>{formatRelative(date)}</time>
           </span>
-          <div className="tw:flex tw:items-center">
+          <div className="tw:-ml-2 tw:flex tw:flex-wrap tw:items-center">
             <ActionButton active={userVote === 1} label="Me gusta" onClick={() => onVote?.(id, 1)}>
               <FiThumbsUp size={17} aria-hidden="true" />
               <span>{note.positive_votes || 0}</span>
@@ -135,7 +142,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
             <Link
               to={`/noteDetail/${id}`}
               aria-label={`Comentarios (${note.comments_count || 0})`}
-              className={`tw:inline-flex tw:min-h-11 tw:items-center tw:gap-1.5 tw:rounded-full tw:px-2.5 tw:text-sm tw:font-semibold tw:text-current tw:no-underline tw:opacity-80 tw:hover:opacity-100 ${focusRing}`}
+              className={`tw:inline-flex tw:min-h-11 tw:items-center tw:gap-1.5 tw:rounded-full tw:px-2 tw:text-sm tw:font-semibold tw:text-current tw:no-underline tw:opacity-80 tw:hover:opacity-100 ${focusRing}`}
             >
               <FiMessageSquare size={17} aria-hidden="true" />
               <span>{note.comments_count || 0}</span>
@@ -152,6 +159,7 @@ NoteCard.propTypes = {
   index: PropTypes.number,
   userVote: PropTypes.number,
   isFavorite: PropTypes.bool,
+  isNew: PropTypes.bool,
   onVote: PropTypes.func,
   onToggleFavorite: PropTypes.func,
 };

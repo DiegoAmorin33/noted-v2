@@ -2,7 +2,9 @@ import React, { useState, useEffect } from "react";
 import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
-import { FiAlertCircle, FiInbox, FiSearch } from "react-icons/fi";
+import { FiAlertCircle, FiArrowUp, FiInbox, FiRefreshCw, FiSearch } from "react-icons/fi";
+import { useNewNotes } from "../hooks/useNewNotes";
+import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
@@ -214,6 +216,39 @@ export const Home = () => {
     }
   };
 
+  // ---------- Notas nuevas (polling, burbujas y "cargar más") ----------
+
+  // Cuántas notas se ven: 36 (una cuadrícula de 6x6 en el PC) y 36 más con
+  // "Cargar más". De momento la API devuelve todas las notas y solo
+  // recortamos en el navegador; paginar en el servidor queda para más tarde.
+  const PAGE_SIZE = 36;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [freshIds, setFreshIds] = useState(() => new Set());
+  const [upToDate, setUpToDate] = useState(false);
+  const { pending, check, clearPending } = useNewNotes(notes, !loading && !error);
+
+  // Mete las notas nuevas al principio. Las demás se corren un puesto: como
+  // cada tarjeta tiene "layout", Motion anima ese desplazamiento solo.
+  const showNewNotes = async () => {
+    const extra = await check({ queue: false });
+    const incoming = [...extra, ...pending];
+    if (incoming.length === 0) {
+      setUpToDate(true);
+      setTimeout(() => setUpToDate(false), 2500);
+      return;
+    }
+    setNotes((prev) => [...incoming, ...prev]);
+    setFreshIds(new Set(incoming.map((n) => n.note_id || n.id)));
+    setVisibleCount((c) => c + incoming.length);
+    clearPending();
+    setSortOption("recent");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  };
+
+  // En el móvil: arrastrar hacia abajo estando arriba del todo = actualizar.
+  const pull = usePullToRefresh(showNewNotes, !loading && !error);
+
   const filteredNotes = notes.filter((note) => {
     if (!activeSearchTerm.trim()) return true;
     const title = (note.title || "").toLowerCase();
@@ -251,7 +286,9 @@ export const Home = () => {
 
   return (
     <div className="ui-v2 tw:min-h-[70vh] tw:bg-white tw:font-sans tw:text-gray-900 tw:dark:bg-night-950 tw:dark:text-gray-100">
-      <div className="tw:mx-auto tw:max-w-6xl tw:px-4 tw:pt-10 tw:pb-16 tw:sm:px-6">
+      <PullIndicator distance={pull.distance} ready={pull.ready} refreshing={pull.refreshing} />
+      <NewNotesPill count={pending.length} onClick={showNewNotes} />
+      <div className="tw:mx-auto tw:max-w-[1600px] tw:px-4 tw:pt-10 tw:pb-10 tw:sm:px-6">
         {/* Cabecera */}
         <motion.header
           initial={{ opacity: 0, y: 8 }}
@@ -268,9 +305,19 @@ export const Home = () => {
             </p>
           </div>
           {!loading && !error && (
-            <span className="tw:rounded-full tw:bg-gray-100 tw:px-3 tw:py-1 tw:text-sm tw:font-semibold tw:text-gray-700 tw:dark:bg-night-800 tw:dark:text-gray-300">
-              {countLabel}
-            </span>
+            <div className="tw:flex tw:items-center tw:gap-2">
+              <span className="tw:rounded-full tw:bg-gray-100 tw:px-3 tw:py-1 tw:text-sm tw:font-semibold tw:text-gray-700 tw:dark:bg-night-800 tw:dark:text-gray-300">
+                {countLabel}
+              </span>
+              <button
+                type="button"
+                onClick={showNewNotes}
+                className={`tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-full tw:border tw:border-solid tw:border-gray-300 tw:bg-white tw:px-4 tw:text-sm tw:font-semibold tw:text-gray-800 tw:cursor-pointer tw:hover:bg-gray-50 tw:dark:border-night-800 tw:dark:bg-night-900 tw:dark:text-gray-100 tw:dark:hover:bg-night-800 tw:motion-safe:transition tw:motion-safe:active:scale-95 ${focusRing}`}
+              >
+                <FiRefreshCw aria-hidden="true" />
+                {upToDate ? "Estás al día" : "Actualizar"}
+              </button>
+            </div>
           )}
         </motion.header>
 
@@ -388,11 +435,11 @@ export const Home = () => {
             <motion.ul
               initial="hidden"
               animate="shown"
-              variants={{ shown: { transition: { delayChildren: stagger(0.06) } } }}
-              className="tw:m-0 tw:grid tw:list-none tw:grid-cols-1 tw:gap-7 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3"
+              variants={{ shown: { transition: { delayChildren: stagger(0.03) } } }}
+              className={gridClass}
             >
               <AnimatePresence mode="popLayout">
-                {sortedNotes.map((note, index) => {
+                {sortedNotes.slice(0, visibleCount).map((note, index) => {
                   const id = note.note_id || note.id;
                   return (
                     <NoteCard
@@ -401,6 +448,7 @@ export const Home = () => {
                       index={index}
                       userVote={userVotes[id] || 0}
                       isFavorite={isNoteFavorited(id)}
+                      isNew={freshIds.has(id)}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
                     />
@@ -409,6 +457,18 @@ export const Home = () => {
               </AnimatePresence>
             </motion.ul>
           )}
+
+          {!loading && !error && sortedNotes.length > visibleCount && (
+            <div className="tw:mt-10 tw:flex tw:justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                className={`${btnPrimary} ${focusRing}`}
+              >
+                Cargar más notas
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -416,6 +476,83 @@ export const Home = () => {
 };
 
 // ---------- Piezas pequeñas de la página ----------
+
+// 1 columna en el móvil, hasta 6 en pantallas de PC (1280 px o más).
+const gridClass =
+  "tw:m-0 tw:grid tw:list-none tw:grid-cols-1 tw:gap-5 tw:p-0 tw:sm:grid-cols-2 tw:md:grid-cols-3 tw:lg:grid-cols-4 tw:xl:grid-cols-6";
+
+// Aviso flotante de notas nuevas. Arriba de la página dice "3 notas nuevas";
+// si has bajado, "¡Actualiza! Hay notas nuevas". Con 0 notas no aparece.
+const NewNotesPill = ({ count, onClick }) => {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 300);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const label = scrolled
+    ? "¡Actualiza! Hay notas nuevas"
+    : count === 1
+      ? "1 nota nueva"
+      : `${count} notas nuevas`;
+
+  return (
+    <div className="tw:pointer-events-none tw:fixed tw:inset-x-0 tw:top-20 tw:z-30 tw:flex tw:justify-center" aria-live="polite">
+      <AnimatePresence>
+        {count > 0 && (
+          <motion.button
+            type="button"
+            onClick={onClick}
+            initial={{ opacity: 0, y: -16, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -16, scale: 0.9 }}
+            whileTap={{ scale: 0.95 }}
+            className={`tw:pointer-events-auto tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-full tw:border-0 tw:bg-brand-700 tw:px-5 tw:text-sm tw:font-semibold tw:text-white tw:shadow-lg tw:cursor-pointer tw:dark:bg-accent-400 tw:dark:text-gray-900 ${focusRing}`}
+          >
+            <FiArrowUp aria-hidden="true" />
+            {label}
+          </motion.button>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+NewNotesPill.propTypes = {
+  count: PropTypes.number.isRequired,
+  onClick: PropTypes.func.isRequired,
+};
+
+// Indicador del "arrastra para actualizar" en el móvil.
+const PullIndicator = ({ distance, ready, refreshing }) => {
+  if (distance === 0 && !refreshing) return null;
+  return (
+    <div
+      // Flota sobre la página (fixed) en vez de empujarla, para que las
+      // tarjetas no se recoloquen mientras arrastras.
+      className="tw:pointer-events-none tw:fixed tw:inset-x-0 tw:top-16 tw:z-30 tw:flex tw:items-end tw:justify-center tw:overflow-hidden tw:bg-white/95 tw:text-sm tw:font-semibold tw:text-gray-600 tw:dark:bg-night-950/95 tw:dark:text-gray-300"
+      style={{ height: refreshing ? 48 : distance }}
+      role="status"
+    >
+      <span className="tw:mb-3 tw:inline-flex tw:items-center tw:gap-2">
+        <FiRefreshCw
+          aria-hidden="true"
+          className={refreshing ? "tw:motion-safe:animate-spin" : ""}
+          style={{ transform: refreshing ? undefined : `rotate(${distance * 3}deg)` }}
+        />
+        {refreshing ? "Actualizando…" : ready ? "Suelta para actualizar" : "Arrastra para actualizar"}
+      </span>
+    </div>
+  );
+};
+
+PullIndicator.propTypes = {
+  distance: PropTypes.number.isRequired,
+  ready: PropTypes.bool,
+  refreshing: PropTypes.bool,
+};
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recientes" },

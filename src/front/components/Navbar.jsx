@@ -177,7 +177,7 @@ export const Navbar = () => {
   return (
     <>
     <header className="ui-v2 tw:sticky tw:top-0 tw:z-40 tw:border-0 tw:border-b tw:border-solid tw:border-slate-200 tw:bg-white/90 tw:font-sans tw:backdrop-blur tw:dark:border-night-800 tw:dark:bg-night-950">
-      <div className="tw:mx-auto tw:flex tw:max-w-6xl tw:items-center tw:justify-between tw:gap-3 tw:px-4 tw:py-3 tw:sm:px-6">
+      <div className="tw:mx-auto tw:flex tw:max-w-[1600px] tw:items-center tw:justify-between tw:gap-3 tw:px-4 tw:py-3 tw:sm:px-6">
         {/* Logo: versión de color en claro y blanca en noche */}
         <Link to="/" aria-label="Noted, ir al inicio" className={`tw:flex tw:rounded-md ${focusRing}`}>
           <img src={logo} alt="" className="tw:h-8 tw:w-auto tw:dark:hidden tw:sm:h-9" />
