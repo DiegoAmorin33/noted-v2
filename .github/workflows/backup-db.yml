@@ -1,0 +1,134 @@
+# Backup diario de la base de datos de producción (Postgres en Neon).
+#
+# Qué hace, en orden:
+#   1. Instala pg_dump de la misma versión mayor que el servidor de Neon.
+#   2. Saca un volcado (pg_dump, formato custom) usando una conexión directa.
+#   3. Comprueba que el volcado se puede restaurar en un Postgres temporal.
+#   4. Lo cifra con GPG (AES-256) y lo sube como artifact con retención de 7 días.
+#
+# Por qué cifrado: el repositorio es público y cualquier usuario de GitHub con
+# acceso de lectura (en un repo público, cualquiera con sesión iniciada) puede
+# descargar los artifacts. Sin cifrar, se filtrarían emails y hashes de contraseñas.
+#
+# Secrets necesarios (Settings > Secrets and variables > Actions):
+#   NEON_BACKUP_DATABASE_URL  cadena de conexión DIRECTA (sin "-pooler") de Neon
+#   BACKUP_PASSPHRASE         contraseña larga para cifrar el backup
+#
+# Cómo restaurar: docs/BACKUPS.md
+name: Backup de la base de datos
+
+on:
+  schedule:
+    # Todos los días a las 03:00 UTC. GitHub puede retrasar unos minutos los cron.
+    - cron: "0 3 * * *"
+  # Permite lanzarlo a mano desde la pestaña Actions.
+  workflow_dispatch:
+
+# El backup solo lee el código; no necesita escribir en el repositorio.
+permissions:
+  contents: read
+
+# Nunca dos backups a la vez.
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: pg_dump cifrado
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.NEON_BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      # Falla pronto y con un mensaje claro si falta algún secret.
+      - name: Comprobar secrets
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Faltan los secrets NEON_BACKUP_DATABASE_URL o BACKUP_PASSPHRASE. Mira docs/BACKUPS.md."
+            exit 1
+          fi
+          # pg_dump a través del pooler de Neon (PgBouncer) puede fallar: Neon pide conexión directa.
+          if echo "$DATABASE_URL" | grep -q -- "-pooler"; then
+            echo "::error::NEON_BACKUP_DATABASE_URL usa el pooler. Copia la cadena con 'Connection pooling' desactivado."
+            exit 1
+          fi
+
+      # Repositorio oficial de PostgreSQL (PGDG), como en la guía de backups de Neon.
+      # Trae clientes de todas las versiones, no solo la que viene con Ubuntu.
+      - name: Añadir el repositorio de PostgreSQL
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          yes '' | sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+
+      # pg_dump no puede volcar un servidor más nuevo que él, y su salida no se
+      # garantiza en servidores más antiguos. Por eso usamos la MISMA versión mayor
+      # que el servidor, detectada en cada ejecución (si Neon sube de versión, sigue funcionando).
+      - name: Instalar pg_dump de la versión del servidor
+        run: |
+          sudo apt-get install -y -q postgresql-client
+          PG_MAJOR=$(psql "$DATABASE_URL" -tAc "SELECT current_setting('server_version_num')::int / 10000")
+          echo "Servidor Postgres versión mayor: $PG_MAJOR"
+          sudo apt-get install -y -q "postgresql-client-$PG_MAJOR"
+          echo "PG_MAJOR=$PG_MAJOR" >> "$GITHUB_ENV"
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+
+      # -Fc: formato custom, comprimido y pensado para pg_restore.
+      # --no-owner / --no-acl: el backup no depende de los roles de Neon (neondb_owner…),
+      # así se puede restaurar en cualquier Postgres.
+      - name: Volcado con pg_dump
+        run: |
+          pg_dump --version
+          FILE="noted-$(date -u +%Y-%m-%d).dump"
+          pg_dump -Fc --no-owner --no-acl -d "$DATABASE_URL" -f "$FILE"
+          echo "BACKUP_FILE=$FILE" >> "$GITHUB_ENV"
+          ls -lh "$FILE"
+
+      # Un backup que nunca se ha restaurado no es un backup. Lo restauramos en un
+      # Postgres temporal (Docker, misma versión) y comparamos el número de tablas.
+      - name: Verificar que el backup se restaura
+        run: |
+          docker run -d --name pg-verify -e POSTGRES_PASSWORD=verify -p 5433:5432 "postgres:$PG_MAJOR"
+          for i in $(seq 1 30); do
+            docker exec pg-verify pg_isready -U postgres -q && break
+            sleep 1
+          done
+          export PGPASSWORD=verify
+          LOCAL="postgresql://postgres@localhost:5433/postgres"
+          pg_restore --no-owner --no-acl -d "$LOCAL" "$BACKUP_FILE"
+          COUNT_SQL="SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"
+          ORIGEN=$(psql "$DATABASE_URL" -tAc "$COUNT_SQL")
+          COPIA=$(psql "$LOCAL" -tAc "$COUNT_SQL")
+          echo "Tablas en Neon: $ORIGEN · tablas restauradas: $COPIA"
+          if [ "$ORIGEN" -eq 0 ] || [ "$ORIGEN" != "$COPIA" ]; then
+            echo "::error::La restauración de prueba no coincide con la base de datos original."
+            exit 1
+          fi
+
+      # Cifrado simétrico con GPG. La contraseña entra por stdin (--passphrase-fd 0),
+      # así no aparece en la lista de procesos ni en el log.
+      - name: Cifrar el backup
+        run: |
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            -o "$BACKUP_FILE.gpg" "$BACKUP_FILE"
+          # Borramos la copia sin cifrar antes de subir nada.
+          shred -u "$BACKUP_FILE"
+          ls -lh "$BACKUP_FILE.gpg"
+
+      # Retención corta: 7 copias diarias, se borran solas. Menos datos guardados = menos riesgo.
+      - name: Subir el backup cifrado
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BACKUP_FILE }}.gpg
+          path: ${{ env.BACKUP_FILE }}.gpg
+          retention-days: 7
+          if-no-files-found: error
+          # Ya está comprimido (pg_dump -Fc) y cifrado; recomprimir no ahorra nada.
+          compression-level: 0
+
+      - name: Limpiar el Postgres temporal
+        if: always()
+        run: docker rm -f pg-verify || true
