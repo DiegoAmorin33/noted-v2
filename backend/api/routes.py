@@ -472,19 +472,12 @@ def get_profile():
 def get_user_notes():
     try:
         current_user_id = get_jwt_identity()
-        user_notes = Notes.query.filter_by(user_id=current_user_id).all()
-
-        serialized_notes = []
-        for note in user_notes:
-            serialized_notes.append({
-                "note_id": note.note_id,
-                "title": note.title,
-                "content": note.content,
-                "created_at": note.created_at.isoformat() if note.created_at else None,
-                "tags": [tag.name for tag in note.tags]
-            })
-
-        return jsonify(serialized_notes), 200
+        # Más recientes primero. Usamos el mismo serialize() que el feed para
+        # que el front pinte estas notas con la misma tarjeta (etiquetas con
+        # color, votos, comentarios y si es anónima).
+        user_notes = (Notes.query.filter_by(user_id=current_user_id)
+                      .order_by(Notes.created_at.desc()).all())
+        return jsonify([note.serialize() for note in user_notes]), 200
 
     except Exception:
         return server_error()

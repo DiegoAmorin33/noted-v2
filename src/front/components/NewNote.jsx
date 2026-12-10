@@ -1,263 +1,225 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { FiX } from "react-icons/fi";
 import { BACKEND_URL } from "../config";
-import "bootstrap/dist/js/bootstrap.bundle.min.js";
-import { useNavigate } from "react-router-dom";
+import { getNotePalette } from "../lib/notePalette";
+import { Notice } from "../ui/Field";
+import { btnGhost, btnPrimary, focusRing, iconBtn, inputClass, labelClass, textareaClass } from "../ui/styles";
+import { toast } from "../ui/toast";
 
-// El id del modal se exporta para que otros botones (por ejemplo, los de la
-// barra de navegación en escritorio y en móvil) puedan abrirlo.
-export const NEW_NOTE_MODAL_ID = "exampleModal";
+// ---------- Abrir y cerrar desde cualquier parte ----------
+// Un pequeño "store" (como el del tema): el botón de la barra llama a
+// openNewNote() y el modal, que está montado una sola vez, se entera.
+let isOpen = false;
+const listeners = new Set();
+const setOpen = (value) => {
+  isOpen = value;
+  listeners.forEach((l) => l());
+};
+export const openNewNote = () => setOpen(true);
+const useIsOpen = () =>
+  useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => isOpen
+  );
 
-// showTrigger: si es false, no se pinta el botón propio y solo queda el modal.
-// La barra de navegación lo usa así para tener un único modal en la página.
-export const NewNote = ({ showTrigger = true }) => {
-  const [content, setContent] = useState("");
-  const textareaRef = useRef(null);
+// Evento que avisa al inicio de que hay una nota nueva (para mostrarla ya
+// como burbuja, sin esperar al siguiente "polling").
+export const NOTE_CREATED_EVENT = "noted:note-created";
+
+const MAX_TITLE = 100;
+const MAX_CONTENT = 5000;
+
+// Modal para publicar una nota.
+//
+// Usa <dialog> nativo con showModal(): el navegador ya se encarga de lo
+// difícil (atrapar el foco dentro, cerrar con Escape, poner el fondo detrás
+// y devolver el foco al botón que lo abrió). Antes era un modal de Bootstrap.
+export const NewNote = () => {
+  const open = useIsOpen();
+  const dialogRef = useRef(null);
   const [availableTags, setAvailableTags] = useState([]);
   const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
   const [selectedTag, setSelectedTag] = useState(null);
-  const [showLoginErrorModal, setShowLoginErrorModal] = useState(false);
   const [isAnonymous, setIsAnonymous] = useState(true);
-  const navigate = useNavigate();
-  const API_URL = BACKEND_URL;
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
 
-  // Hook para obtener los tags de la API al cargar el componente
   useEffect(() => {
-    const fetchTags = async () => {
-      try {
-        const response = await fetch(`${API_URL}/api/tags`);
-        if (response.ok) {
-          const data = await response.json();
-          setAvailableTags(data);
-        } else {
-          console.error("Error al obtener los tags.");
-        }
-      } catch (error) {
-        console.error("Error en la conexión:", error);
-      }
-    };
-    fetchTags();
+    fetch(`${BACKEND_URL}/api/tags`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setAvailableTags)
+      .catch(() => setAvailableTags([]));
   }, []);
 
-  // Hook para ajustar el tamaño del textarea cuando cambia el contenido
   useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height =
-        textareaRef.current.scrollHeight + "px";
-    }
-  }, [content]);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
-
-  const handleContentChange = (e) => {
-    setContent(e.target.value);
-  };
-
-  const handleTitleChange = (e) => {
-    setTitle(e.target.value);
-  };
-
-  const handleTagClick = (tagName) => {
-    setSelectedTag(tagName === selectedTag ? null : tagName);
-  };
-
-  const handleClose = () => {
-    setContent("");
+  const reset = () => {
     setTitle("");
+    setContent("");
     setSelectedTag(null);
-    setShowLoginErrorModal(false);
+    setError("");
   };
 
+  const close = () => setOpen(false);
 
-  const publishNote = async () => {
-    // la recomendacion es que se use global reducer, pero lo vi muy complicado y lo deje asi
+  const publishNote = async (event) => {
+    event.preventDefault();
+    setError("");
     const token = localStorage.getItem("token");
-
-    // Verificamos que exista una sesion iniciada
     if (!token) {
-      setShowLoginErrorModal(true);
+      setError("Debes iniciar sesión para publicar notas.");
       return;
     }
-
+    if (!title.trim() || !content.trim()) {
+      setError("Escribe un título y un texto para tu nota.");
+      return;
+    }
     if (!selectedTag) {
-      alert("Debes seleccionar al menos un tag para publicar la nota.");
+      setError("Elige una etiqueta para tu nota.");
       return;
     }
 
-    const noteData = {
-      title: title,
-      content: content,
-      tags: [selectedTag],
-      is_anonymous: isAnonymous,
-    };
-
+    setSending(true);
     try {
-      const response = await fetch(`${API_URL}/api/notes`, {
+      const response = await fetch(`${BACKEND_URL}/api/notes`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify(noteData),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ title, content, tags: [selectedTag], is_anonymous: isAnonymous }),
       });
-
       if (response.ok) {
-        alert("¡Nota publicada exitosamente!");
-        const modalElement = document.getElementById("exampleModal");
-        if (modalElement) {
-          const modal = window.bootstrap.Modal.getInstance(modalElement);
-          if (modal) {
-            modal.hide();
-          }
-        }
-        handleClose(); // Reseteamos los inputs
-        navigate("/"); // Redirigimos al usuario a la página de inicio
+        toast.success("¡Nota publicada!");
+        window.dispatchEvent(new CustomEvent(NOTE_CREATED_EVENT));
+        reset();
+        close();
       } else {
-        const errorData = await response.json();
-        alert(`Error al publicar la nota: ${errorData.msg}`);
+        const data = await response.json().catch(() => ({}));
+        setError(data.msg || "No se pudo publicar la nota.");
       }
-    } catch (error) {
-      console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado.");
+    } catch {
+      setError("No hay conexión. Inténtalo de nuevo.");
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <div className="">
-      {showTrigger && (
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          data-bs-toggle="modal"
-          data-bs-target={`#${NEW_NOTE_MODAL_ID}`}
-        >
-          Nueva nota
-        </button>
-      )}
-
-      {/* Modal para crear una nota */}
-      <div
-        className="modal"
-        id="exampleModal"
-        tabIndex="-1"
-        aria-labelledby="exampleModalLabel"
-        aria-hidden="true"
-      >
-        <div className="modal-dialog">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h1 className="modal-title fs-5" id="exampleModalLabel">
-                ¿Qué deseas publicar?
-              </h1>
-              <button
-                type="button"
-                className="btn-close"
-                data-bs-dismiss="modal"
-                aria-label="Close"
-              ></button>
+    <dialog
+      ref={dialogRef}
+      onClose={close}
+      aria-labelledby="new-note-title"
+      className="ui-v2 tw:m-auto tw:w-[min(36rem,calc(100vw-2rem))] tw:rounded-2xl tw:border-0 tw:bg-transparent tw:p-0 tw:font-sans tw:backdrop:bg-black/50"
+    >
+      <AnimatePresence>
+        {open && (
+          <motion.form
+            onSubmit={publishNote}
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className={`tw:rounded-2xl tw:p-6 tw:text-gray-900 tw:shadow-xl tw:transition-colors tw:dark:text-gray-100 ${
+              selectedTag ? getNotePalette([{ name: selectedTag }]).paper : "tw:bg-white tw:dark:bg-night-900"
+            }`}
+          >
+            <div className="tw:mb-4 tw:flex tw:items-start tw:justify-between tw:gap-3">
+              <h2 id="new-note-title" className="tw:m-0 tw:font-display tw:text-2xl tw:font-bold">
+                ¿Qué quieres compartir?
+              </h2>
+              <button type="button" onClick={close} aria-label="Cerrar" className={iconBtn}>
+                <FiX size={20} aria-hidden="true" />
+              </button>
             </div>
 
-            {/* Definimos si es anonima o no, aun no esta listo, no logro poder mostrar los datos del usuario que publica */}
-            <div className="me-3 mt-2 btn-sm d-flex justify-content-end">
-              <input
-                type="radio"
-                className="btn-check"
-                name="btnradio"
-                id="btnradio1"
-                autoComplete="off"
-                checked={isAnonymous} // Verificamos el estado
-                onChange={() => setIsAnonymous(true)} // Cambia el estado a anónimo
-              />
-              <label className="btn btn-outline-secondary" htmlFor="btnradio1">Anónimo</label>
+            {error && <Notice>{error}</Notice>}
 
-              <input
-                type="radio"
-                className="btn-check"
-                name="btnradio"
-                id="btnradio2"
-                autoComplete="off"
-                checked={!isAnonymous} // Verificamos lo opuesto
-                onChange={() => setIsAnonymous(false)} // Cambia el estado a público
-              />
-              <label className="btn btn-outline-secondary" htmlFor="btnradio2">Público</label>
-            </div>
+            <label htmlFor="new-note-title-input" className={labelClass}>Título</label>
+            <input
+              id="new-note-title-input"
+              className={`${inputClass} tw:mb-4`}
+              maxLength={MAX_TITLE}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Un título corto y claro"
+            />
 
-            <div className="modal-body">
-              <input
-                type="text"
-                placeholder="Escribe el título de tu nota"
-                className="form-control form-control-lg mb-1"
-                value={title}
-                onChange={handleTitleChange}
-              />
-              <textarea
-                ref={textareaRef}
-                className="form-control form-control-lg"
-                rows="1"
-                placeholder="¿Qué quieres compartir?"
-                value={content}
-                onChange={handleContentChange}
-                style={{ resize: "none", overflow: "hidden" }}
-              />
+            <label htmlFor="new-note-content" className={labelClass}>Tu nota</label>
+            <textarea
+              id="new-note-content"
+              className={`${textareaClass} tw:min-h-32 tw:resize-y`}
+              maxLength={MAX_CONTENT}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="Escribe aquí…"
+            />
+            <p className="tw:mt-1 tw:mb-4 tw:text-right tw:text-xs tw:text-gray-600 tw:dark:text-gray-400">
+              {content.length}/{MAX_CONTENT}
+            </p>
 
-              <p className="mt-3 text-center">AGREGA UN TAG</p>
-
-              <div className="btn-group" role="group" aria-label="Basic checkbox toggle button group">
-                <div>
-                  {availableTags.map((tag) => (//iteramos sobre los tags disponibles
+            <fieldset className="tw:m-0 tw:mb-4 tw:border-0 tw:p-0">
+              <legend className={labelClass}>Etiqueta</legend>
+              <div className="tw:flex tw:flex-wrap tw:gap-2">
+                {availableTags.map((tag) => {
+                  const palette = getNotePalette([tag]);
+                  const active = selectedTag === tag.name;
+                  return (
                     <button
                       key={tag.tag_id}
                       type="button"
-                      className={`btn m-1 ${selectedTag === tag.name ? 'btn-primary' : 'btn-outline-primary'}`}
-                      onClick={() => handleTagClick(tag.name)}
+                      aria-pressed={active}
+                      onClick={() => setSelectedTag(active ? null : tag.name)}
+                      className={`tw:min-h-10 tw:rounded-full tw:border-2 tw:border-solid tw:px-4 tw:text-sm tw:font-semibold tw:cursor-pointer ${palette.chip} ${
+                        active ? "tw:border-current" : "tw:border-transparent"
+                      } ${focusRing}`}
                     >
                       {tag.name}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            </div>
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                data-bs-dismiss="modal"
-                onClick={handleClose}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={publishNote}
-              >
-                Publicar
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+            </fieldset>
 
-      {/*Modal de error para el inicio de sesión */}
-      {showLoginErrorModal && (
-        <div className="modal fade show" style={{ display: 'block' }} tabIndex="-1">
-          <div className="modal-dialog">
-            <div className="modal-content">
-              <div className="modal-header">
-                <h5 className="modal-title">Error de Autenticación</h5>
-                <button type="button" className="btn-close" onClick={() => setShowLoginErrorModal(false)}></button>
+            <fieldset className="tw:m-0 tw:mb-6 tw:border-0 tw:p-0">
+              <legend className={labelClass}>¿Quién la firma?</legend>
+              <div className="tw:inline-flex tw:rounded-full tw:bg-black/5 tw:p-1 tw:dark:bg-white/10">
+                {[
+                  { value: true, label: "Anónimo" },
+                  { value: false, label: "Con mi nombre" },
+                ].map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    aria-pressed={isAnonymous === opt.value}
+                    onClick={() => setIsAnonymous(opt.value)}
+                    className={`tw:min-h-10 tw:rounded-full tw:border-0 tw:px-4 tw:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
+                      isAnonymous === opt.value
+                        ? "tw:bg-brand-700 tw:text-white tw:dark:bg-accent-400 tw:dark:text-gray-900"
+                        : "tw:bg-transparent tw:text-current"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
-              <div className="modal-body">
-                <p>Debes iniciar sesión para poder publicar notas.</p>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowLoginErrorModal(false)}>Cerrar</button>
+            </fieldset>
 
-              </div>
+            <div className="tw:flex tw:justify-end tw:gap-2">
+              <button type="button" onClick={close} className={btnGhost}>Cancelar</button>
+              <button type="submit" className={btnPrimary} disabled={sending}>
+                {sending ? "Publicando…" : "Publicar"}
+              </button>
             </div>
-          </div>
-        </div>
-      )}
-    </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
+    </dialog>
   );
 };
 

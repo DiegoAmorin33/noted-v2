@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
-import useGlobalReducer from '../hooks/useGlobalReducer';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
-import { GoogleLogin } from '@react-oauth/google';
-import '../styles/auth.css';
+import useGlobalReducer from "../hooks/useGlobalReducer";
+import { AuthCard, GoogleSection } from "../components/AuthCard";
+import { Field, Notice } from "../ui/Field";
+import { btnPrimary, textLink } from "../ui/styles";
+import { toast } from "../ui/toast";
 
 const LoginForm = () => {
   const { actions } = useGlobalReducer();
@@ -15,110 +15,74 @@ const LoginForm = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const handleLogin = async (event) => {
     event.preventDefault();
-
+    setError("");
     if (!email || !password) {
       setError("El correo y la contraseña son obligatorios");
       return;
     }
 
+    setSending(true);
     try {
       const loggedIn = await actions.login(email, password);
       if (loggedIn) {
-        alert("¡Inicio de sesión exitoso!");
         const token = localStorage.getItem("token");
         await actions.getUser(token);
+        toast.success("¡Hola de nuevo!");
         navigate("/profile");
       } else {
-        setError("Email o Contraseña inválida");
+        setError("Email o contraseña inválidos");
       }
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSending(false);
     }
   };
 
   const handleGoogleLogin = async (credentialResponse) => {
     try {
-      const googleToken = credentialResponse.credential;
-      const success = await actions.loginWithGoogle(googleToken);
+      const success = await actions.loginWithGoogle(credentialResponse.credential);
       if (success) {
-        alert("¡Inicio de sesión con Google exitoso!");
+        toast.success("Sesión iniciada con Google");
         navigate("/profile");
       } else {
         setError("Error iniciando sesión con Google");
       }
     } catch (err) {
-      console.error(err);
       setError(err.message);
     }
   };
 
   return (
-    <div className="container-fluid auth-wrapper">
-      <div className="auth-card p-4 p-sm-5">
-        {sessionExpired && (
-          <div className="alert alert-warning" role="alert">
-            Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.
-          </div>
-        )}
-        <h3 className="auth-title mb-1">Bienvenido de nuevo</h3>
-        <p className="auth-subtle text-center mb-4">Ingresa para continuar</p>
-
-        <form onSubmit={handleLogin}>
-          {error && <div className="alert alert-danger">{error}</div>}
-
-          <div className="form-floating mb-3">
-            <input
-              type="email"
-              className="form-control auth-input"
-              placeholder="Correo electrónico"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            <label>Correo electrónico</label>
-          </div>
-
-          <div className="form-floating mb-3 position-relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              className="form-control auth-input"
-              placeholder="Contraseña"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <label>Contraseña</label>
-            <span
-              className="auth-toggle-visibility text-secondary"
-              onClick={() => setShowPassword(!showPassword)}
-            >
-              <FontAwesomeIcon icon={showPassword ? faEye : faEyeSlash} />
-            </span>
-          </div>
-
-          <button className="btn btn-lg auth-primary-btn mt-2" type="submit">
-            Entrar
-          </button>
-
-          <div className="auth-divider"><span>o continúa con</span></div>
-
-          <div className="auth-google">
-            <GoogleLogin
-              onSuccess={handleGoogleLogin}
-              onError={() => setError("Error iniciando sesión con Google")}
-            />
-          </div>
-
-          <p className="auth-footer mt-4">
-            ¿No tienes una cuenta? <Link to="/RegisterForm">Regístrate aquí</Link>
-          </p>
-        </form>
-      </div>
-    </div>
+    <AuthCard
+      title="Bienvenido de nuevo"
+      subtitle="Ingresa para continuar"
+      footer={
+        <>
+          ¿No tienes una cuenta?{" "}
+          <Link to="/RegisterForm" className={textLink}>
+            Regístrate aquí
+          </Link>
+        </>
+      }
+    >
+      {sessionExpired && (
+        <Notice kind="warning">Tu sesión ha caducado. Vuelve a iniciar sesión para continuar.</Notice>
+      )}
+      <form onSubmit={handleLogin} noValidate>
+        {error && <Notice>{error}</Notice>}
+        <Field label="Correo electrónico" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Field label="Contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <button type="submit" className={`${btnPrimary} tw:mt-2 tw:w-full`} disabled={sending}>
+          {sending ? "Entrando…" : "Entrar"}
+        </button>
+      </form>
+      <GoogleSection onSuccess={handleGoogleLogin} onError={() => setError("Error iniciando sesión con Google")} text="signin_with" />
+    </AuthCard>
   );
 };
 

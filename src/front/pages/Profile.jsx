@@ -1,770 +1,361 @@
-import { useState, useEffect } from "react";
-import { BACKEND_URL } from "../config";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
+import { FiCamera, FiEdit2 } from "react-icons/fi";
+import { BACKEND_URL } from "../config";
+import useGlobalReducer from "../hooks/useGlobalReducer";
+import { NoteCard } from "../components/NoteCard";
+import { openNewNote, NOTE_CREATED_EVENT } from "../components/NewNote";
+import { postVote } from "../lib/vote";
+import { toast } from "../ui/toast";
+import ConfirmButton from "../ui/ConfirmButton";
+import {
+  btnGhost, btnPrimary, cardClass, focusRing, headingClass, labelClass, pageClass, textareaClass,
+} from "../ui/styles";
+
+// Mismos límites que el backend (routes.py): así avisamos antes de subir nada.
+const BIO_MAX = 250;
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+const PHOTO_TYPES = ["image/png", "image/jpeg"];
+
+const gridClass =
+  "tw:m-0 tw:grid tw:list-none tw:grid-cols-1 tw:gap-4 tw:p-0 tw:sm:grid-cols-2 tw:lg:grid-cols-3 tw:2xl:grid-cols-4";
+
+const authHeaders = () => ({ Authorization: `Bearer ${localStorage.getItem("token")}` });
+
+// Lee el mensaje de error de la API, sea {msg} o {error}.
+const apiError = async (response, fallback) => {
+  const data = await response.json().catch(() => ({}));
+  return data.msg || data.error || fallback;
+};
 
 const Profile = () => {
-  const [userNotes, setUserNotes] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [userProfile, setUserProfile] = useState(null);
-  const [bio, setBio] = useState("");
-  const [isEditingBio, setIsEditingBio] = useState(false);
   const navigate = useNavigate();
+  const { store, actions } = useGlobalReducer();
+  const [profile, setProfile] = useState(null);
+  const [notes, setNotes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [bio, setBio] = useState("");
+  const [editingBio, setEditingBio] = useState(false);
+  const [savingBio, setSavingBio] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [userVotes, setUserVotes] = useState({});
+  const fileRef = useRef(null);
 
-  // Function to properly close modal and reset page state
-  const closeModal = () => {
-    const modal = document.getElementById("profile-picture-pfp");
-    
-    // Try multiple methods to close the modal
-    if (window.bootstrap && window.bootstrap.Modal) {
-      const bootstrapModal = window.bootstrap.Modal.getInstance(modal);
-      if (bootstrapModal) {
-        bootstrapModal.hide();
-      }
+  // Si el token caducó (401/422), lo borramos y mandamos al login.
+  const handleExpired = (response) => {
+    if (response.status === 401 || response.status === 422) {
+      localStorage.removeItem("token");
+      toast.info("Tu sesión ha caducado. Inicia sesión de nuevo.");
+      navigate("/login");
+      return true;
     }
-    
-    // Force close modal using jQuery if available
-    if (window.$ && window.$.fn.modal) {
-      window.$('#profile-picture-pfp').modal('hide');
-    }
-    
-    // Manual cleanup - remove all modal-related classes and elements
-    setTimeout(() => {
-      // Remove modal backdrop
-      const backdrops = document.querySelectorAll('.modal-backdrop');
-      backdrops.forEach(backdrop => backdrop.remove());
-      
-      // Reset body classes and styles
-      document.body.classList.remove('modal-open');
-      document.body.style.overflow = '';
-      document.body.style.paddingRight = '';
-      
-      // Hide modal manually
-      if (modal) {
-        modal.classList.remove('show');
-        modal.style.display = 'none';
-        modal.setAttribute('aria-hidden', 'true');
-        modal.removeAttribute('aria-modal');
-      }
-      
-      // Reset file input
-      const fileInput = document.querySelector('#profile-picture-pfp input[type="file"]');
-      if (fileInput) {
-        fileInput.value = '';
-      }
-    }, 100);
+    return false;
   };
 
-  // Debug: Verificar todas las variables de entorno
-  console.log("🔍 Environment variables:", {
-    VITE_BACKEND_URL: BACKEND_URL,
-    VITE_BASENAME: import.meta.env.VITE_BASENAME,
-    MODE: import.meta.env.MODE,
-    DEV: import.meta.env.DEV,
-  });
+  const fetchProfile = async () => {
+    const response = await fetch(`${BACKEND_URL}/api/profile`, { headers: authHeaders() });
+    if (handleExpired(response)) return;
+    if (!response.ok) throw new Error("profile");
+    const data = await response.json();
+    setProfile(data);
+    setBio(data.bio || "");
+  };
 
-  // Debug: Verificar todo el localStorage
-  console.log("🔍 LocalStorage completo:", {
-    token: localStorage.getItem("token"),
-    allItems: { ...localStorage },
-  });
+  const fetchNotes = async () => {
+    const response = await fetch(`${BACKEND_URL}/api/profile/notes`, { headers: authHeaders() });
+    if (handleExpired(response)) return;
+    if (!response.ok) throw new Error("notes");
+    setNotes(await response.json());
+  };
 
-  // Verificar token al cargar el componente
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    console.log("🔑 Token encontrado en useEffect:", token);
-
-    if (!token) {
-      console.error("❌ NO HAY TOKEN - Redirigiendo a login");
+    if (!localStorage.getItem("token")) {
       navigate("/login");
       return;
     }
+    Promise.all([fetchProfile(), fetchNotes(), actions.getFavorites()])
+      .catch(() => toast.error("No se pudo cargar tu perfil. Inténtalo de nuevo."))
+      .finally(() => setLoading(false));
 
-    console.log("✅ Token válido encontrado, cargando datos...");
-    // Si hay token, cargar los datos
-    fetchUserProfile();
-    fetchUserNotes();
-  }, [navigate]);
+    // Si publicas una nota desde aquí, aparece en "Mis notas" sin recargar.
+    const onCreated = () => fetchNotes().catch(() => {});
+    window.addEventListener(NOTE_CREATED_EVENT, onCreated);
+    return () => window.removeEventListener(NOTE_CREATED_EVENT, onCreated);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Obtener perfil del usuario
-  const fetchUserProfile = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      console.log("🔑 Token en fetchUserProfile:", token);
-
-      if (!token) {
-        console.error("❌ No token found in fetchUserProfile");
-        return;
-      }
-
-      // URL CORRECTA - sin doble slash
-      const backendUrl = BACKEND_URL;
-      const url = `${backendUrl}/api/profile`.replace(/([^:]\/)\/+/g, "$1");
-
-      console.log("🌐 Fetching profile from:", url);
-      console.log("📋 Headers:", {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      });
-
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      console.log("📊 Profile response status:", response.status);
-      console.log(
-        "📊 Profile response headers:",
-        Object.fromEntries([...response.headers])
-      );
-
-      if (response.ok) {
-        const profile = await response.json();
-        console.log("✅ User profile data:", profile);
-        setUserProfile(profile);
-        setBio(profile.bio || "");
-      } else {
-        console.error("❌ Error fetching profile:", response.status);
-        const errorText = await response.text();
-        console.error("❌ Error response:", errorText);
-
-        if (response.status === 401 || response.status === 422) {
-          console.log("🗑️ Removing invalid token and redirecting to login");
-          localStorage.removeItem("token");
-          navigate("/login");
-        }
-      }
-    } catch (error) {
-      console.error("❌ Network error fetching user profile:", error);
-    }
-  };
-
-  const handleFileUpload = async (event) => {
-    const file = event.target.files[0];
-    if (!file) {
+  // ---------- Foto de perfil ----------
+  const handleFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // permite volver a elegir el mismo archivo
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      toast.error("Solo se admiten imágenes PNG o JPEG.");
       return;
     }
-
-    console.log("Selected file:", {
-      name: file.name,
-      size: file.size,
-      type: file.type,
-    });
-
-    const token = localStorage.getItem("token");
-    if (!token) {
-      console.error("No token found, cannot upload file.");
-
+    if (file.size > PHOTO_MAX_BYTES) {
+      toast.error("La imagen no puede superar los 2 MB.");
       return;
     }
-
     const formData = new FormData();
     formData.append("file", file);
-
+    setUploading(true);
     try {
-      const backendUrl = BACKEND_URL;
-      const url = `${backendUrl}api/profile/upload-picture`;
-
-      console.log("Upload details:", {
-        backendUrl,
-        finalUrl: url,
-        fileSize: file.size,
-        fileType: file.type,
-        hasToken: !!token,
-      });
-
-      const response = await fetch(url, {
+      const response = await fetch(`${BACKEND_URL}/api/profile/upload-picture`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: authHeaders(),
         body: formData,
       });
-
-      console.log("Fetch response received:", response);
-
-      console.log("📊 Response status:", response.status);
-      console.log(
-        "📊 Response headers:",
-        Object.fromEntries([...response.headers])
-      );
-
-      if (response.ok) {
-        const data = await response.json();
-        console.log("File uploaded successfully:", data);
-        
-        // Close modal properly
-        closeModal();
-        
-        // Refresh profile data to show new image
-        await fetchUserProfile();
-        
-        // Show success message
-
-      } else {
-        const errorText = await response.text();
-        console.error("Error response:", {
-          status: response.status,
-          statusText: response.statusText,
-          body: errorText,
-        });
-
-        let errorMessage = "Unknown error";
-        try {
-          const errorJson = JSON.parse(errorText);
-          errorMessage =
-            errorJson.error || errorJson.message || "Unknown error";
-        } catch {
-          errorMessage = errorText || `HTTP ${response.status}`;
-        }
-
-        alert(`Error uploading file: ${errorMessage}`);
-      }
-    } catch (error) {
-      console.error("Network error details:", {
-        message: error.message,
-        stack: error.stack,
-        name: error.name,
-      });
-      alert(`Network error: ${error.message}. Check console for details.`);
-    }
-  };
-
-  const handleRemoveProfilePicture = async () => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      alert("No authentication token found. Please log in again.");
-      return;
-    }
-
-    if (!confirm("¿Estás seguro de que quieres eliminar tu foto de perfil?")) {
-      return;
-    }
-
-    try {
-      const backendUrl = BACKEND_URL;
-      const url = `${backendUrl}/api/profile/remove-picture`.replace(/([^:]\/)\/+/g, "$1");
-
-      const response = await fetch(url, {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        
-        // Close modal properly
-        closeModal();
-
-        await fetchUserProfile();
-      } else {
-        const errorText = await response.text();
-        console.error("Error removing profile picture:", errorText);
-      }
-    } catch (error) {
-      console.error("Error removing profile picture:", error);
-
-    }
-  };
-
-  // Actualizar bio del usuario
-  const updateBio = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      console.log("🔑 Token en updateBio:", token);
-
-      if (!token) {
-        console.error("No token found");
+      if (handleExpired(response)) return;
+      if (!response.ok) {
+        toast.error(await apiError(response, "No se pudo subir la foto."));
         return;
       }
-
-      const backendUrl = BACKEND_URL;
-      const url = `${backendUrl}/api/profile/bio`.replace(/([^:]\/)\/+/g, "$1");
-
-      console.log("🌐 Updating bio at:", url);
-
-      const response = await fetch(url, {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ bio: bio }),
-      });
-
-      console.log("📊 Bio update response status:", response.status);
-
-      if (response.ok) {
-        console.log("✅ Bio updated successfully");
-        setIsEditingBio(false);
-        setUserProfile((prev) => ({ ...prev, bio: bio }));
-      } else {
-        console.error("Error updating bio:", response.statusText);
-      }
-    } catch (error) {
-      console.error("Error updating bio:", error);
-    }
-  };
-
-  // Obtener notas del usuario
-  const fetchUserNotes = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      console.log("🔑 Token en fetchUserNotes:", token);
-
-      if (!token) {
-        console.error("❌ No token found in fetchUserNotes");
-        return;
-      }
-
-      // URL CORRECTA para las notas del usuario
-      const backendUrl = BACKEND_URL;
-      const url = `${backendUrl}/api/profile/notes`.replace(
-        /([^:]\/)\/+/g,
-        "$1"
-      );
-
-      console.log("🌐 Fetching user notes from:", url);
-
-      const response = await fetch(url, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      console.log("📊 Notes response status:", response.status);
-
-      if (response.ok) {
-        const notes = await response.json();
-        console.log("✅ User notes data:", notes);
-        setUserNotes(notes);
-      } else {
-        console.error("❌ Error fetching notes:", response.status);
-        const errorText = await response.text();
-        console.error("❌ Error response:", errorText);
-      }
-    } catch (error) {
-      console.error("❌ Network error fetching user notes:", error);
+      await fetchProfile();
+      toast.success("Foto actualizada.");
+    } catch {
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
     } finally {
-      console.log("🏁 Loading complete");
-      setLoading(false);
+      setUploading(false);
     }
   };
 
-  // Debug: Estado actual del componente
-  console.log("📊 Component state:", {
-    loading,
-    userProfile,
-    userNotes: userNotes.length,
-    bio,
-    isEditingBio,
-  });
+  const removePhoto = async () => {
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/profile/remove-picture`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (handleExpired(response)) return;
+      if (!response.ok) {
+        toast.error(await apiError(response, "No se pudo quitar la foto."));
+        return;
+      }
+      await fetchProfile();
+      toast.success("Foto eliminada.");
+    } catch {
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
+    }
+  };
 
-  // Debug: Profile picture URL
-  console.log("🖼️ Profile picture debug:", {
-    hasUserProfile: !!userProfile,
-    profilePictureUrl: userProfile?.profile_picture_url,
-    backendUrl: BACKEND_URL,
-    fullImageUrl: userProfile?.profile_picture_url
-      ? `${BACKEND_URL}${userProfile.profile_picture_url}`
-      : null,
-  });
+  // ---------- Biografía ----------
+  const saveBio = async (e) => {
+    e.preventDefault();
+    setSavingBio(true);
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/profile/bio`, {
+        method: "PUT",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ bio }),
+      });
+      if (handleExpired(response)) return;
+      if (!response.ok) {
+        toast.error(await apiError(response, "No se pudo guardar la biografía."));
+        return;
+      }
+      const data = await response.json();
+      setProfile((prev) => ({ ...prev, bio: data.bio ?? bio }));
+      setEditingBio(false);
+      toast.success("Biografía guardada.");
+    } catch {
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
+    } finally {
+      setSavingBio(false);
+    }
+  };
 
-  if (loading && !userProfile) {
-    console.log("🌀 Showing loading spinner");
+  const cancelBio = () => {
+    setBio(profile?.bio || "");
+    setEditingBio(false);
+  };
+
+  // ---------- Votos y favoritos en "Mis notas" ----------
+  const handleVote = async (noteId, voteType) => {
+    const result = await postVote({ noteId, voteType });
+    if (!result.ok) {
+      toast.error(result.msg || "No se pudo registrar el voto.");
+      return;
+    }
+    setUserVotes((prev) => ({ ...prev, [noteId]: prev[noteId] === voteType ? 0 : voteType }));
+    fetchNotes().catch(() => {});
+  };
+
+  const favorites = Array.isArray(store.favorites) ? store.favorites : [];
+  const isFavorite = (id) => favorites.some((f) => (f.note_id ?? f.id) === id);
+
+  const toggleFavorite = async (note) => {
+    const id = note.note_id ?? note.id;
+    try {
+      if (isFavorite(id)) await actions.removeFavorite(id);
+      else await actions.addFavorite(id);
+    } catch {
+      toast.error("No se pudo actualizar favoritos.");
+    }
+  };
+
+  // ---------- Render ----------
+  if (loading) {
     return (
-      <div
-        className="d-flex justify-content-center align-items-center"
-        style={{ height: "50vh" }}
-      >
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Cargando...</span>
+      <main className={pageClass} aria-busy="true">
+        <span className="tw:sr-only">Cargando perfil…</span>
+        <div className="tw:mx-auto tw:max-w-6xl tw:px-4 tw:py-8">
+          <div className="tw:flex tw:items-center tw:gap-6">
+            <div className="tw:size-28 tw:rounded-full tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+            <div className="tw:flex-1 tw:space-y-3">
+              <div className="tw:h-7 tw:w-48 tw:rounded tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+              <div className="tw:h-4 tw:w-32 tw:rounded tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+            </div>
+          </div>
         </div>
-        <div className="ms-3">Cargando perfil...</div>
-      </div>
+      </main>
     );
   }
 
-  console.log("🎨 Rendering profile UI");
+  if (!profile) {
+    return (
+      <main className={pageClass}>
+        <div className="tw:mx-auto tw:max-w-md tw:px-4 tw:py-20 tw:text-center">
+          <h1 className={`${headingClass} tw:text-2xl`}>No se pudo cargar el perfil</h1>
+          <button type="button" className={`${btnPrimary} tw:mt-6`} onClick={() => window.location.reload()}>
+            Reintentar
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const initials = `${profile.first_name?.[0] || ""}${profile.last_name?.[0] || ""}`.toUpperCase() || "?";
+  const photo = profile.profile_picture_url;
+
   return (
-    <>
-      <link
-        href="https://maxcdn.bootstrapcdn.com/font-awesome/4.3.0/css/font-awesome.min.css"
-        rel="stylesheet"
-      />
-      <div
-        style={{
-          backgroundColor: "#ffffff",
-          minHeight: "100vh",
-          paddingTop: "20px",
-          paddingBottom: "40px",
-        }}
-      >
-        <section id="content" className="container">
-          <div className="page-heading">
-            <div className="media clearfix">
-              <div className="media-left pr30"></div>
-              <div className="media-body va-m">
-                <div className="row mb-4">
-                  <div className="col-md-3">
-                    <div
-                      className="profile-picture-upload"
-                      data-bs-toggle="modal"
-                      data-bs-target="#profile-picture-pfp"
-                    >
-                      <div
-                        className="profile-picture-container mt-3"
-                        style={{
-                          width: "150px",
-                          height: "150px",
-                          border: "2px dashed #ccc",
-                          borderRadius: "8px",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          backgroundColor: "#f8f9fa",
-                          cursor: "pointer",
-                          position: "relative",
-                          boxShadow: "0 4px 8px rgba(0, 0, 0, 0.1)",
-                        }}
-                      >
-                        {userProfile?.profile_picture_url ? (
-                          <img
-                            src={`${BACKEND_URL}${
-                              userProfile.profile_picture_url
-                            }`.replace(/([^:]\/)\/+/g, "$1")}
-                            alt="Profile"
-                            style={{
-                              width: "100%",
-                              height: "100%",
-                              objectFit: "cover",
-                              objectPosition: "center",
-                              borderRadius: "6px",
-                              border: "none",
-                              display: "block",
-                            }}
-                            onLoad={() =>
-                              console.log(
-                                "✅ Profile image loaded successfully"
-                              )
-                            }
-                            onError={(e) => {
-                              console.error(
-                                "❌ Profile image failed to load:",
-                                {
-                                  src: e.target.src,
-                                  error: e.type,
-                                  userProfile: userProfile,
-                                }
-                              );
-                            }}
-                          />
-                        ) : (
-                          <div className="text-center">
-                            <i className="fa fa-camera fa-2x text-muted mb-2"></i>
-                            <br />
-                            <i className="text-muted mb-2 " >Click para editar</i>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="mt-3">
-                      <h4 className="mb-1">
-                        {userProfile
-                          ? userProfile.username
-                          : "Usuario no encontrado"}
-                      </h4>
-                      <p className="text-muted">
-                        {userProfile
-                          ? `${userProfile.first_name} ${userProfile.last_name}`
-                          : "Perfil no disponible"}
-                      </p>
-                    </div>
-                  </div>
+    <main className={pageClass}>
+      <div className="tw:mx-auto tw:max-w-6xl tw:px-4 tw:py-8">
+        {/* Cabecera: foto, nombre y biografía */}
+        <section className={`${cardClass} tw:flex tw:flex-col tw:gap-6 tw:p-6 tw:md:flex-row tw:md:items-start`}>
+          <div className="tw:flex tw:flex-col tw:items-center tw:gap-3">
+            {/* La foto es un botón: abre el selector de archivos del sistema */}
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+              aria-label={photo ? "Cambiar foto de perfil" : "Subir foto de perfil"}
+              className={`tw:group tw:relative tw:size-32 tw:overflow-hidden tw:rounded-full tw:border-0 tw:bg-note-blue-paper tw:p-0 tw:text-note-blue-ink tw:cursor-pointer tw:dark:bg-note-blue-paper-night tw:dark:text-note-blue-ink-night ${focusRing}`}
+            >
+              {photo ? (
+                <img src={photo} alt="" className="tw:size-full tw:object-cover" />
+              ) : (
+                <span className="tw:font-display tw:text-4xl tw:font-bold">{initials}</span>
+              )}
+              <span className="tw:absolute tw:inset-0 tw:flex tw:flex-col tw:items-center tw:justify-center tw:gap-1 tw:bg-black/55 tw:text-xs tw:font-semibold tw:text-white tw:opacity-0 tw:transition-opacity tw:group-hover:opacity-100 tw:group-focus-visible:opacity-100">
+                <FiCamera size={20} aria-hidden="true" />
+                Cambiar
+              </span>
+              {uploading && (
+                <span className="tw:absolute tw:inset-0 tw:flex tw:items-center tw:justify-center tw:bg-black/55 tw:text-xs tw:font-semibold tw:text-white">
+                  Subiendo…
+                </span>
+              )}
+            </button>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg" onChange={handleFile} className="tw:hidden" />
+            {photo && (
+              <ConfirmButton
+                question="¿Quitar la foto?"
+                confirmLabel="Sí, quitar"
+                onConfirm={removePhoto}
+                className={`${btnGhost} tw:min-h-9 tw:border-0 tw:px-3 tw:text-sm`}
+              >
+                Quitar foto
+              </ConfirmButton>
+            )}
+          </div>
 
-                  {/* Modal de la foto de perfil */}
-                  <div
-                    className="modal fade"
-                    id="profile-picture-pfp"
-                    tabIndex="-1"
-                    aria-labelledby="profilePictureModalLabel"
-                    aria-hidden="true"
-                  >
-                    <div className="modal-dialog">
-                      <div className="modal-content">
-                        <div className="modal-header">
-                          <h5
-                            className="modal-title"
-                            id="profilePictureModalLabel"
-                          >
-                            Foto de perfil
-                          </h5>
-                          <button
-                            type="button"
-                            className="btn-close"
-                            data-bs-dismiss="modal"
-                            aria-label="Close"
-                          ></button>
-                        </div>
-                        <div
-                          className="modal-body d-flex flex-column align-items-center justify-content-center"
-                          style={{
-                            minHeight: "200px",
-                            position: "relative",
-                            cursor: "pointer",
-                          }}
-                        >
-                          <i className="fa fa-camera fa-2x text-muted mb-2"></i>
-                          <p className="text-muted small mb-0">
-                            Sube tu foto de perfil
-                          </p>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleFileUpload}
-                            style={{
-                              position: "absolute",
-                              top: 0,
-                              left: 0,
-                              width: "100%",
-                              height: "100%",
-                              opacity: 0,
-                              cursor: "pointer",
-                            }}
-                          />
-                        </div>
-                        <div className="modal-footer">
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            data-bs-dismiss="modal"
-                          >
-                            Cancelar
-                          </button>
-                          {userProfile?.profile_picture_url ? (
-                            <button
-                              type="button"
-                              className="btn btn-danger"
-                              onClick={handleRemoveProfilePicture}
-                            >
-                              Eliminar foto
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              onClick={() => {
-                                const fileInput = document.querySelector(
-                                  '#profile-picture-pfp input[type="file"]'
-                                );
-                                if (fileInput) {
-                                  fileInput.click();
-                                }
-                              }}
-                            >
-                              Cargar imagen
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+          <div className="tw:min-w-0 tw:flex-1">
+            <h1 className={`${headingClass} tw:text-3xl tw:break-words`}>
+              {profile.first_name} {profile.last_name}
+            </h1>
+            <p className="tw:mt-1 tw:mb-4 tw:text-gray-600 tw:dark:text-gray-300">@{profile.username}</p>
 
-                  <div className="col-md-9">
-                    <div className="bio-section">
-                      <div className="d-flex justify-content-between align-items-center mb-3">
-                        <h5>Biografía</h5>
-                        <button
-                          className="btn btn-outline-primary btn-sm"
-                          onClick={() => {
-                            if (isEditingBio) {
-                              updateBio();
-                            } else {
-                              setIsEditingBio(true);
-                            }
-                          }}
-                        >
-                          {isEditingBio ? "Guardar" : "Editar"}
-                        </button>
-                      </div>
-                      <textarea
-                        id="profileDescription"
-                        className="form-control"
-                        rows="6"
-                        placeholder="Un poco sobre mi!"
-                        value={bio}
-                        onChange={(e) => setBio(e.target.value)}
-                        readOnly={!isEditingBio}
-                        style={{
-                          resize: "vertical",
-                          minHeight: "140px",
-                          borderColor: "#dee2e6",
-                          boxShadow: "0 2px 4px rgba(0, 0, 0, 0.1)",
-                          backgroundColor: isEditingBio ? "#fff" : "#f8f9fa",
-                          cursor: isEditingBio ? "text" : "default",
-                        }}
-                      />
-                    </div>
-                  </div>
+            {editingBio ? (
+              <form onSubmit={saveBio}>
+                <label htmlFor="bio" className={labelClass}>Biografía</label>
+                <textarea
+                  id="bio"
+                  className={textareaClass}
+                  rows={4}
+                  maxLength={BIO_MAX}
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  placeholder="Cuéntale a la comunidad algo sobre ti"
+                  autoFocus
+                />
+                <div className="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                  <button type="submit" className={btnPrimary} disabled={savingBio}>
+                    {savingBio ? "Guardando…" : "Guardar"}
+                  </button>
+                  <button type="button" className={btnGhost} onClick={cancelBio}>Cancelar</button>
+                  <span className="tw:ml-auto tw:text-xs tw:text-gray-500 tw:dark:text-gray-400">{bio.length}/{BIO_MAX}</span>
                 </div>
-
-                {/* Notas del usuario */}
-                <div className="row mt-5">
-                  <div className="col-12">
-                    <div className="d-flex justify-content-between align-items-center mb-4">
-                      <h3>Mis Notas</h3>
-                      <span className="badge bg-secondary">
-                        {userNotes.length}{" "}
-                        {userNotes.length === 1 ? "nota" : "notas"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {loading ? (
-                    <div className="col-12 text-center">
-                      <div
-                        className="spinner-border text-primary"
-                        role="status"
-                      >
-                        <span className="visually-hidden">
-                          Cargando notas...
-                        </span>
-                      </div>
-                      <p className="mt-2">Cargando notas...</p>
-                    </div>
-                  ) : userNotes.length === 0 ? (
-                    <div className="col-12 text-center py-5">
-                      <div className="mb-4">
-                        <i className="fas fa-sticky-note fa-4x text-muted"></i>
-                      </div>
-                      <h4 className="text-muted">No tienes notas todavía</h4>
-                      <p className="text-muted">
-                        ¡Crea tu primera nota y compártela con la comunidad!
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
-                      {userNotes.map((note) => (
-                        <div key={note.note_id} className="col">
-                          <div className="card h-100 shadow-sm d-flex flex-column"style={{
-                              width: "100%",
-                              maxWidth: "24rem",
-                              transition: "transform 0.2s, box-shadow 0.2s",
-                            }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.transform = "translateY(-5px)";
-                              e.currentTarget.style.boxShadow = "0 4px 15px rgba(0,0,0,0.2)";
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.transform = "translateY(0)";
-                              e.currentTarget.style.boxShadow = "0 1px 3px rgba(0,0,0,0.12)";
-                            }}>
-                            <div className="card-body d-flex flex-column">
-                              <div className="d-flex justify-content-between align-items-start mb-2">
-                                <h5
-                                  className="card-title text-truncate"
-                                  title={note.title}
-                                >
-                                  {note.title || "Sin título"}
-                                </h5>
-                                {note.is_anonymous && (
-                                  <span className="badge bg-info ms-2">
-                                    Anónimo
-                                  </span>
-                                )}
-                              </div>
-
-                              <p className="card-text text-muted">
-                                {note.content && note.content.length > 150
-                                  ? `${note.content.substring(0, 150)}...`
-                                  : note.content || "Sin contenido"}
-                              </p>
-
-                              {note.tags && note.tags.length > 0 && (
-                                <div className="mb-3">
-                                  <div className="d-flex flex-wrap gap-1">
-                                    {note.tags.map((tag, index) => (
-                                      <span
-                                        key={index}
-                                        className="badge bg-primary"
-                                        style={{ fontSize: "0.75rem" }}
-                                      >
-                                        {typeof tag === "object"
-                                          ? tag.name
-                                          : tag}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              <div className="mt-auto">
-                                <small className="text-muted">
-                                  <i className="fas fa-clock me-1"></i>
-                                  {note.created_at
-                                    ? new Date(
-                                        note.created_at
-                                      ).toLocaleDateString("es-ES", {
-                                        day: "2-digit",
-                                        month: "2-digit",
-                                        hour: "2-digit",
-                                        minute: "2-digit",
-                                      })
-                                    : "Fecha no disponible"}
-                                </small>
-                              </div>
-                            </div>
-
-                            {/* Footer con botones de acción */}
-                            <div className="card-footer bg-transparent border-top-0">
-                              <div className="d-flex justify-content-between align-items-center">
-                                <Link
-                                  to={`/noteDetail/${note.note_id}`}
-                                  className="btn btn-outline-primary btn-sm"
-                                >
-                                  Leer más
-                                </Link>
-
-                                <div className="d-flex gap-2 align-items-center">
-                                  {/* Contador de votos positivos */}
-                                  <small className="text-muted">
-                                    <i className="fas fa-thumbs-up me-1 text-success"></i>
-                                    {note.positive_votes || 0}
-                                  </small>
-
-                                  {/* Contador de votos negativos */}
-                                  <small className="text-muted">
-                                    <i className="fas fa-thumbs-down me-1 text-danger"></i>
-                                    {note.negative_votes || 0}
-                                  </small>
-
-                                  {/* Contador de comentarios */}
-                                  <small className="text-muted">
-                                    <i className="fas fa-comment me-1"></i>
-                                    {note.comments_count || 0}
-                                  </small>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              </form>
+            ) : (
+              <div className="tw:flex tw:items-start tw:gap-2">
+                <p className={`tw:m-0 tw:flex-1 tw:whitespace-pre-line tw:leading-relaxed ${profile.bio ? "" : "tw:italic tw:text-gray-500 tw:dark:text-gray-400"}`}>
+                  {profile.bio || "Aún no has escrito tu biografía."}
+                </p>
+                <button type="button" className={`${btnGhost} tw:min-h-9 tw:px-3 tw:text-sm`} onClick={() => setEditingBio(true)}>
+                  <FiEdit2 aria-hidden="true" /> Editar
+                </button>
               </div>
-            </div>
+            )}
+
+            <dl className="tw:mt-6 tw:mb-0 tw:flex tw:gap-6 tw:text-sm">
+              <div>
+                <dt className="tw:text-gray-500 tw:dark:text-gray-400">Notas</dt>
+                <dd className="tw:m-0 tw:font-display tw:text-xl tw:font-bold">{notes.length}</dd>
+              </div>
+              <div>
+                <dt className="tw:text-gray-500 tw:dark:text-gray-400">Favoritos</dt>
+                <dd className="tw:m-0 tw:font-display tw:text-xl tw:font-bold">
+                  <Link to="/favorites" className="tw:text-inherit tw:no-underline tw:hover:underline">{favorites.length}</Link>
+                </dd>
+              </div>
+            </dl>
           </div>
         </section>
+
+        {/* Mis notas */}
+        <section aria-labelledby="my-notes" className="tw:mt-10">
+          <div className="tw:mb-4 tw:flex tw:items-center tw:justify-between tw:gap-3">
+            <h2 id="my-notes" className={`${headingClass} tw:text-2xl`}>Mis notas</h2>
+            <button type="button" className={btnPrimary} onClick={openNewNote}>Nueva nota</button>
+          </div>
+
+          {notes.length === 0 ? (
+            <div className="tw:flex tw:flex-col tw:items-center tw:gap-3 tw:py-14 tw:text-center">
+              <div aria-hidden="true" className="tw:size-20 tw:-rotate-3 tw:rounded-note tw:bg-note-green-paper tw:shadow-md tw:dark:bg-note-green-paper-night" />
+              <p className="tw:m-0 tw:font-semibold">Aún no has publicado notas</p>
+              <p className="tw:m-0 tw:text-gray-600 tw:dark:text-gray-300">¡Escribe la primera y compártela con la comunidad!</p>
+            </div>
+          ) : (
+            <motion.ul layout className={gridClass}>
+              <AnimatePresence mode="popLayout">
+                {notes.map((note, index) => (
+                  <NoteCard
+                    key={note.note_id}
+                    note={note}
+                    index={index}
+                    userVote={userVotes[note.note_id] || 0}
+                    isFavorite={isFavorite(note.note_id)}
+                    onVote={handleVote}
+                    onToggleFavorite={toggleFavorite}
+                  />
+                ))}
+              </AnimatePresence>
+            </motion.ul>
+          )}
+        </section>
       </div>
-    </>
+    </main>
   );
 };
 

@@ -245,3 +245,24 @@ def test_server_errors_do_not_leak_details(client, user, monkeypatch):
     response = client.get("/api/notes")
     assert response.status_code == 500
     assert b"secreto" not in response.data
+
+
+# ---------- Perfil: "Mis notas" ----------
+
+def test_profile_notes_only_mine_newest_first_with_card_fields(client, user, auth_headers):
+    first = make_note(user, title="Primera")
+    second = make_note(user, anonymous=True, title="Segunda")
+    make_note(other_user(), title="Ajena")
+    # Forzamos el orden por fecha (en SQLite pueden caer en el mismo instante).
+    from datetime import datetime, timedelta
+    first.created_at = datetime(2026, 1, 1)
+    second.created_at = first.created_at + timedelta(hours=1)
+    db.session.commit()
+
+    data = client.get("/api/profile/notes", headers=auth_headers).get_json()
+
+    assert [n["title"] for n in data] == ["Segunda", "Primera"]
+    assert data[0]["is_anonymous"] is True and data[0]["user_info"] is None
+    assert data[1]["tags"][0]["color_hex"] == "#1ea546"
+    assert {"positive_votes", "negative_votes", "comments_count"} <= set(data[1])
+    assert client.get("/api/profile/notes").status_code == 401

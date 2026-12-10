@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
@@ -6,6 +6,8 @@ import { FiAlertCircle, FiArrowUp, FiInbox, FiRefreshCw, FiSearch } from "react-
 import { useNewNotes } from "../hooks/useNewNotes";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
+import { NOTE_CREATED_EVENT } from "../components/NewNote";
+import { toast } from "../ui/toast";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -34,7 +36,7 @@ export const Home = () => {
 
   const handleTokenExpired = () => {
     localStorage.removeItem("token");
-    alert("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
+    toast.error("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
     navigate("/login");
   };
 
@@ -110,7 +112,7 @@ export const Home = () => {
   const handleVote = async (noteId, voteType) => {
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para votar");
+      toast.info("Debes iniciar sesión para votar");
       navigate("/login");
       return;
     }
@@ -130,7 +132,7 @@ export const Home = () => {
 
       if (response.status === 401) {
         localStorage.removeItem("token");
-        alert("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
+        toast.error("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
         navigate("/login");
         return;
       }
@@ -187,11 +189,11 @@ export const Home = () => {
         );
       } else {
         const errorData = await response.json();
-        alert(`Error al votar: ${errorData.msg}`);
+        toast.error(`Error al votar: ${errorData.msg}`);
       }
     } catch (error) {
       console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado al votar");
+      toast.error("Ocurrió un error inesperado al votar");
     }
   };
 
@@ -202,7 +204,7 @@ export const Home = () => {
   const toggleFavorite = async (note) => {
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para gestionar favoritos");
+      toast.info("Debes iniciar sesión para gestionar favoritos");
       navigate("/login");
       return;
     }
@@ -245,6 +247,15 @@ export const Home = () => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
   };
+
+  // Al publicar una nota desde el modal, la mostramos al momento como burbuja.
+  const showNewNotesRef = useRef(showNewNotes);
+  showNewNotesRef.current = showNewNotes;
+  useEffect(() => {
+    const onCreated = () => showNewNotesRef.current();
+    window.addEventListener(NOTE_CREATED_EVENT, onCreated);
+    return () => window.removeEventListener(NOTE_CREATED_EVENT, onCreated);
+  }, []);
 
   // En el móvil: arrastrar hacia abajo estando arriba del todo = actualizar.
   const pull = usePullToRefresh(showNewNotes, !loading && !error);
