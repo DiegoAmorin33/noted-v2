@@ -1,0 +1,190 @@
+"""Tests de seguridad de la API (OWASP Top 10).
+
+Comprueban que no se filtran datos personales, que las notas anónimas no
+revelan a su autor, que se validan los tamaños y que los errores no muestran
+detalles internos.
+"""
+from flask_jwt_extended import create_access_token
+
+from api.models import db, Notes, Tags, User, UserNoteFavorites, Votes
+from api.routes import MAX_LEN, bcrypt
+
+
+def make_note(user, anonymous=False, title="Hola"):
+    tag = Tags.query.filter_by(name="Deportes").first()
+    if tag is None:
+        tag = Tags(name="Deportes", color_hex="#1ea546")
+        db.session.add(tag)
+    note = Notes(title=title, content="Contenido", user_id=user.id,
+                 is_anonymous=anonymous)
+    note.tags.append(tag)
+    db.session.add(note)
+    db.session.commit()
+    return note
+
+
+def other_user():
+    u = User(email="bea@example.com", username="bea", password_hash="x",
+             is_active=True, first_name="Bea", last_name="Test")
+    db.session.add(u)
+    db.session.commit()
+    return u
+
+
+# ---------- A01: control de acceso / datos expuestos ----------
+
+def test_users_list_is_gone(client, user):
+    # Antes devolvía el email de todos los usuarios a cualquiera.
+    response = client.get("/api/users")
+    assert response.status_code in (404, 405)
+    assert b"ana@example.com" not in response.data
+
+
+def test_notes_list_never_contains_emails_or_user_ids(client, user):
+    note = make_note(user)
+    voter = other_user()
+    db.session.add(Votes(user_id=voter.id, note_id=note.note_id, vote_type=1))
+    db.session.add(UserNoteFavorites(user_id=voter.id, note_id=note.note_id))
+    db.session.commit()
+
+    data = client.get("/api/notes").get_json()
+
+    item = data[0]
+    assert "user_id" not in item
+    assert "votes" not in item and "favorited_by" not in item
+    assert item["positive_votes"] == 1
+    assert b"@example.com" not in client.get("/api/notes").data
+
+
+def test_anonymous_note_hides_author_in_list_and_detail(client, user):
+    note = make_note(user, anonymous=True)
+
+    listed = client.get("/api/notes").get_json()[0]
+    detail = client.get(f"/api/notes/{note.note_id}").get_json()
+
+    for payload in (listed, detail):
+        assert payload["user_info"] is None
+        assert "user_id" not in payload
+    assert b"ana" not in client.get(f"/api/notes/{note.note_id}").data
+
+
+def test_is_owner_only_true_for_the_author(client, user, auth_headers):
+    note = make_note(user, anonymous=True)
+    stranger = other_user()
+    stranger_headers = {
+        "Authorization": f"Bearer {create_access_token(identity=str(stranger.id))}"}
+
+    url = f"/api/notes/{note.note_id}"
+    assert client.get(url, headers=auth_headers).get_json()["is_owner"] is True
+    assert client.get(url, headers=stranger_headers).get_json()["is_owner"] is False
+    assert client.get(url).get_json()["is_owner"] is False
+    # Un token roto no debe dar error: se trata como visitante.
+    broken = {"Authorization": "Bearer no-es-un-token"}
+    assert client.get(url, headers=broken).get_json()["is_owner"] is False
+
+
+# ---------- Validación de entrada ----------
+
+def test_note_too_long_is_rejected(client, user, auth_headers):
+    make_note(user)  # crea la etiqueta
+    body = {"title": "x" * (MAX_LEN["title"] + 1), "content": "ok",
+            "tags": ["Deportes"]}
+    response = client.post("/api/notes", json=body, headers=auth_headers)
+    assert response.status_code == 400
+
+    body = {"title": "ok", "content": "x" * (MAX_LEN["content"] + 1),
+            "tags": ["Deportes"]}
+    response = client.post("/api/notes", json=body, headers=auth_headers)
+    assert response.status_code == 400
+
+
+def test_note_with_wrong_types_is_rejected(client, user, auth_headers):
+    make_note(user)
+    for body in (
+        {"title": 123, "content": "ok", "tags": ["Deportes"]},
+        {"title": "ok", "content": "ok", "tags": ["Deportes"], "is_anonymous": "si"},
+        {"title": "ok", "content": "ok", "tags": [1]},
+        {"title": "   ", "content": "ok", "tags": ["Deportes"]},
+    ):
+        response = client.post("/api/notes", json=body, headers=auth_headers)
+        assert response.status_code == 400, body
+
+
+def test_valid_note_is_created(client, user, auth_headers):
+    make_note(user)
+    body = {"title": "  Mi nota  ", "content": "Hola", "tags": ["Deportes"]}
+    response = client.post("/api/notes", json=body, headers=auth_headers)
+    assert response.status_code == 201
+    assert response.get_json()["title"] == "Mi nota"
+
+
+def test_comment_too_long_is_rejected(client, user, auth_headers):
+    note = make_note(user)
+    response = client.post(f"/api/notes/{note.note_id}/comments",
+                           json={"content": "x" * (MAX_LEN["comment"] + 1)},
+                           headers=auth_headers)
+    assert response.status_code == 400
+
+
+def test_comment_on_missing_note_is_404(client, user, auth_headers):
+    response = client.post("/api/notes/999/comments",
+                           json={"content": "hola"}, headers=auth_headers)
+    assert response.status_code == 404
+
+
+def test_register_validates_lengths(client, app):
+    body = {"email": "c@example.com", "password": "12345678",
+            "first_name": "C", "last_name": "D", "username": "u" * 51}
+    assert client.post("/api/user", json=body).status_code == 400
+    body["username"] = "carla"
+    body["password"] = "p" * (MAX_LEN["password"] + 1)
+    assert client.post("/api/user", json=body).status_code == 400
+
+
+# ---------- Login ----------
+
+def test_login_is_case_insensitive_and_generic(client, app):
+    u = User(email="Mixto@Example.com", username="mixto",
+             password_hash=bcrypt.generate_password_hash("secreto123").decode(),
+             is_active=True, first_name="M", last_name="X")
+    db.session.add(u)
+    db.session.commit()
+
+    ok = client.post("/api/token", json={"email": "mixto@example.com",
+                                         "password": "secreto123"})
+    assert ok.status_code == 200
+
+    wrong_pass = client.post("/api/token", json={"email": "mixto@example.com",
+                                                 "password": "otra"})
+    no_user = client.post("/api/token", json={"email": "nadie@example.com",
+                                              "password": "otra"})
+    # Mismo mensaje: no se puede saber si un email está registrado.
+    assert wrong_pass.status_code == no_user.status_code == 401
+    assert wrong_pass.get_json() == no_user.get_json()
+
+
+def test_login_with_google_account_without_password_is_401(client, app):
+    u = User(email="g@example.com", username="g", password_hash="",
+             is_active=True, first_name="G", last_name="G")
+    db.session.add(u)
+    db.session.commit()
+    response = client.post("/api/token", json={"email": "g@example.com",
+                                               "password": "loquesea"})
+    assert response.status_code == 401
+
+
+# ---------- A10: errores sin detalles internos ----------
+
+def test_server_errors_do_not_leak_details(client, user, monkeypatch):
+    from api import routes
+
+    # Simulamos que la base de datos falla al listar notas.
+    class Broken:
+        @staticmethod
+        def all():
+            raise RuntimeError("detalle secreto de la base de datos")
+
+    monkeypatch.setattr(routes.Notes, "query", Broken, raising=False)
+    response = client.get("/api/notes")
+    assert response.status_code == 500
+    assert b"secreto" not in response.data
