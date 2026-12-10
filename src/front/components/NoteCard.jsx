@@ -69,10 +69,12 @@ export const NoteCard = React.forwardRef(function NoteCard(
   const palette = getNotePalette(note.tags);
   const tagName = getTagName(note.tags?.[0]);
   const date = note.created_at || note.date;
+  // La API devuelve el autor en "user_info" (null si la nota es anónima).
+  const authorData = note.user_info || note.user;
   const author =
-    note.user && !note.is_anonymous
-      ? note.user.username ||
-        (note.user.first_name && note.user.last_name ? `${note.user.first_name} ${note.user.last_name}` : "Usuario")
+    authorData && !note.is_anonymous
+      ? authorData.username ||
+        (authorData.first_name && authorData.last_name ? `${authorData.first_name} ${authorData.last_name}` : "Usuario")
       : "Anónimo";
   const tilt = TILTS[Number(id) % TILTS.length] || TILTS[index % TILTS.length];
 
