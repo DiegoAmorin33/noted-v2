@@ -72,6 +72,10 @@ Requisitos: Python 3.13, Pipenv, Node.js 20+ y PostgreSQL.
    npm run start
    ```
 
+## Backups
+
+Un workflow de GitHub Actions hace un backup diario de la base de datos con `pg_dump`, comprueba que se puede restaurar, lo cifra con GPG y lo guarda 7 días. Configuración y restauración en [docs/BACKUPS.md](docs/BACKUPS.md).
+
 ## Estado
 
 Proyecto académico terminado. No tiene una demo desplegada por ahora.
