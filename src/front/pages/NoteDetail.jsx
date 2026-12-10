@@ -70,13 +70,17 @@ const NoteDetail = () => {
   // Función para obtener los detalles de la nota 
   const fetchNote = async () => {
     try {
-      const response = await fetch(`${API_URL}/api/notes/${id}`);
+      // Mandamos el token (si hay) para que la API diga si la nota es nuestra
+      // (is_owner). La API ya no devuelve el id del autor.
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${API_URL}/api/notes/${id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (response.ok) {
         const data = await response.json();
         setNote(data);
         
         // Obtener voto del usuario para la nota
-        const token = localStorage.getItem("token");
         if (token) {
           const userVote = await getUserVoteForNote(id);
           setUserVotes(prev => ({...prev, [id]: userVote}));
@@ -316,7 +320,7 @@ const NoteDetail = () => {
   };
 
   // Lógica para renderizar el botón de eliminar nota 
-  const canDeleteNote = currentUser && note && currentUser.id === note.user_id;
+  const canDeleteNote = Boolean(currentUser && note?.is_owner);
 
   // Lógica y funciones para editar comentarios 
   const handleEditComment = (commentId, currentContent) => {

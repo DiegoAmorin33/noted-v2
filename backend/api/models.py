@@ -37,7 +37,7 @@ class User(db.Model):
     def serialize(self):
         return {
             "id": self.id,
-            "email": self.email,
+            # Sin email: este diccionario puede acabar en respuestas públicas.
             "first_name": self.first_name,
             "last_name": self.last_name,
             "username": self.username,
@@ -96,19 +96,18 @@ class Notes(db.Model):
                 "last_name": self.user.last_name,
             }
 
+        # Seguridad (OWASP A01): en una nota anónima no puede salir nada que
+        # identifique al autor. Por eso ya no devolvemos user_id, ni las
+        # listas de votos, favoritos y reportes (que llevan ids de usuarios):
+        # el front solo necesita los contadores.
         return {
             "note_id": self.note_id,
-            "user_id": self.user_id,
             "title": self.title,
             "content": self.content,
             "is_anonymous": self.is_anonymous,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "tags": [tag.serialize() for tag in self.tags],
-            "comments": [comment.serialize() for comment in self.comments],
-            "reports": [report.serialize() for report in self.reports],
-            "favorited_by": [fav.serialize() for fav in self.favorited_by],
-            "votes": [vote.serialize() for vote in self.votes],
             "user_info": user_info,
             "positive_votes": positive_votes,
             "negative_votes": negative_votes,

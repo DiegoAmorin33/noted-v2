@@ -4,9 +4,10 @@ from api.utils import generate_sitemap, APIException
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
 from flask_jwt_extended import create_access_token
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_request
 import datetime
 import os
+from sqlalchemy import func
 from vercel.blob import BlobError
 
 from api.storage import (
@@ -22,6 +23,65 @@ from google.oauth2 import id_token
 
 api = Blueprint('api', __name__)
 bcrypt = Bcrypt()
+
+
+# ---------- Validación de entrada (OWASP A05: inyección / datos no fiables) ----------
+# Longitudes máximas. Las que tienen columna String(n) en models.py coinciden
+# con ese n: así un texto largo da un 400 claro en vez de un error de la base
+# de datos. Las columnas Text no tienen límite, así que lo ponemos aquí.
+MAX_LEN = {
+    "title": 100,
+    "content": 5000,
+    "comment": 1000,
+    "bio": 250,
+    "username": 50,
+    "first_name": 100,
+    "last_name": 100,
+    "email": 120,
+    # bcrypt solo usa los primeros 72 bytes; 128 deja margen y evita que
+    # alguien mande megas de "contraseña" para gastar CPU al hashear.
+    "password": 128,
+}
+
+
+def clean_text(body, field, label, required=True, max_len=None):
+    """Lee body[field] como texto, sin espacios sobrantes y con longitud máxima.
+
+    Devuelve (valor, None) si es válido o (None, mensaje_de_error) si no.
+    """
+    value = body.get(field) if isinstance(body, dict) else None
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if required:
+            return None, f"El campo {label} es obligatorio."
+        return "", None
+    if not isinstance(value, str):
+        return None, f"El campo {label} debe ser texto."
+    value = value.strip()
+    limit = max_len or MAX_LEN.get(field)
+    if limit and len(value) > limit:
+        return None, f"El campo {label} admite como máximo {limit} caracteres."
+    return value, None
+
+
+def server_error(msg="Ocurrió un error inesperado. Inténtalo de nuevo."):
+    """Respuesta 500 sin detalles internos (OWASP A10: manejo de errores).
+
+    El detalle (traza completa) va solo a los logs del servidor, nunca al
+    navegador: un mensaje de la base de datos puede revelar tablas o datos.
+    """
+    current_app.logger.exception("Error interno en la API")
+    return jsonify({"msg": msg}), 500
+
+
+def optional_user_id():
+    """Id del usuario si la petición trae un token válido; si no, None."""
+    try:
+        verify_jwt_in_request(optional=True)
+        identity = get_jwt_identity()
+        return int(identity) if identity is not None else None
+    except Exception:
+        # Token caducado o mal formado: se trata como visitante anónimo.
+        return None
 
 
 
@@ -135,9 +195,8 @@ def get_notes():
         serialized_notes = [note.serialize() for note in all_notes]
         return jsonify(serialized_notes), 200
 
-    except Exception as e:
-        print(f"Error en get_notes: {str(e)}")
-        return jsonify({"msg": f"Error interno del servidor: {str(e)}"}), 500
+    except Exception:
+        return server_error()
 
 
 @api.route('/notes/search', methods=['GET'])
@@ -172,24 +231,30 @@ def get_comments(note_id):
 def create_note():
     # guardamos el id del user del token en la. variable current_user_ide
     current_user_id = get_jwt_identity()
-    body = request.get_json()  # recibimos los datos del front en json
-    print("Datos recibidos del frontend:", body)
+    body = request.get_json(silent=True) or {}  # recibimos los datos del front en json
 
-    required_fields = ['title', 'content', 'tags']  # campos obligatorios
-    if not all(field in body for field in required_fields):
-        return jsonify({"msg": "Missing required fields"}), 400
+    title, error = clean_text(body, "title", "título")
+    if error:
+        return jsonify({"msg": error}), 400
+    content, error = clean_text(body, "content", "contenido")
+    if error:
+        return jsonify({"msg": error}), 400
 
     tag_names = body.get('tags')  # esperamos una lista de tags
     # <-- Leemos el campo, con un valor por defecto
     is_anonymous = body.get('is_anonymous', False)
+    if not isinstance(is_anonymous, bool):
+        return jsonify({"msg": "is_anonymous debe ser true o false"}), 400
 
     # validamos que sea una lista y que no este vacia
     if not isinstance(tag_names, list) or not tag_names:
         return jsonify({"msg": "Los tags deben ser una lista no vacía"}), 400
+    if len(tag_names) > 5 or not all(isinstance(t, str) for t in tag_names):
+        return jsonify({"msg": "Elige entre 1 y 5 etiquetas válidas"}), 400
 
     new_note = Notes(  # creamos una nueva instancia de Notes
-        title=body.get('title'),
-        content=body.get('content'),
+        title=title,
+        content=content,
         user_id=current_user_id,
         is_anonymous=is_anonymous,
     )
@@ -204,10 +269,10 @@ def create_note():
 
         db.session.add(new_note)
         db.session.commit()  # guardamos
-    except Exception as e:
+    except Exception:
         # si hay errores nos vamos a 0 para evitar que la informacion se quede en el aire
         db.session.rollback()
-        return jsonify({"msg": f"An error occurred: {str(e)}"}), 500
+        return server_error()
 
     return jsonify(new_note.serialize()), 201
 
@@ -217,20 +282,28 @@ def create_note():
 @api.route('/user', methods=['POST'])
 def create_user():
 
-    data = request.get_json()
-    email = data.get("email")
-    password = data.get("password")
-    first_name = data.get("first_name")
-    last_name = data.get("last_name")
-    username = data.get("username")
+    data = request.get_json(silent=True) or {}
+    fields = {}
+    for field, label in [("email", "email"), ("password", "contraseña"),
+                         ("first_name", "nombre"), ("last_name", "apellido"),
+                         ("username", "nombre de usuario")]:
+        value, error = clean_text(data, field, label)
+        if error:
+            return jsonify({"error": error}), 400
+        fields[field] = value
+    email = fields["email"].lower()
+    password = data.get("password")  # sin strip: los espacios cuentan
+    first_name = fields["first_name"]
+    last_name = fields["last_name"]
+    username = fields["username"]
 
-    if not all([email, password, first_name, last_name, username]):
-        return jsonify({"error": "Todos los campos son obligatorios"}), 400
+    if "@" not in email:
+        return jsonify({"error": "El email no es válido"}), 400
 
     if len(password) < 8:
         return jsonify({"error": "La contraseña debe tener al menos 8 caracteres"}), 400
 
-    if User.query.filter_by(email=email).first():
+    if User.query.filter(func.lower(User.email) == email).first():
         return jsonify({"error": "El correo electrónico ya está en uso"}), 400
 
     if User.query.filter_by(username=username).first():
@@ -262,12 +335,20 @@ def create_user():
 @api.route('/token', methods=['POST'])
 def create_token():
 
-    email = request.json.get("email", None)
-    password = request.json.get("password", None)
+    data = request.get_json(silent=True) or {}
+    email = data.get("email")
+    password = data.get("password")
 
-    user = User.query.filter_by(email=email).first()
+    # Mismo mensaje en todos los casos para no revelar qué emails existen.
+    if (not isinstance(email, str) or not isinstance(password, str)
+            or len(password) > MAX_LEN["password"]):
+        return jsonify({"error": "Email o contraseña invalida"}), 401
 
-    if user is None:
+    # Comparación sin mayúsculas: hay cuentas antiguas guardadas con ellas.
+    user = User.query.filter(
+        func.lower(User.email) == email.strip().lower()).first()
+
+    if user is None or not user.password_hash:
         return jsonify({"error": "Email o contraseña invalida"}), 401
 
     if not bcrypt.check_password_hash(user.password_hash, password):
@@ -276,16 +357,9 @@ def create_token():
     access_token = create_access_token(identity=str(user.id))
     return jsonify(access_token=access_token)
 
-# Endpoint para obtener todos los usuarios
+# GET /api/users se ha eliminado: era público y devolvía el email de todos
+# los usuarios (OWASP A01, control de acceso roto). El front no lo usaba.
 
-
-@api.route('/users', methods=['GET'])
-def get_all_users():
-    all_users = User.query.all()
-    if not all_users:
-        return jsonify({"msg": "No se encontraron usuarios"}), 404
-    serialized_users = [user.serialize() for user in all_users]
-    return jsonify(serialized_users), 200
 
 # PAULO Endpoint para crear un nuevo comentario en una nota
 
@@ -295,11 +369,13 @@ def get_all_users():
 def create_comment(note_id):
     # guardamos el id del user del token en la. variable current_user_ide
     current_user_id = get_jwt_identity()
-    body = request.get_json()  # recibimos los datos del front en json
-    # asignamos el contenido de content y lo asignamos en comment_content
-    comment_content = body.get('content')
-    if not comment_content:  # validamos que no este vacio
-        return jsonify({"msg": "El comentario no puede estar vacío."}), 400
+    body = request.get_json(silent=True) or {}  # recibimos los datos del front en json
+    comment_content, error = clean_text(
+        body, "content", "comentario", max_len=MAX_LEN["comment"])
+    if error:
+        return jsonify({"msg": error}), 400
+    if Notes.query.get(note_id) is None:
+        return jsonify({"msg": "La nota no existe."}), 404
 
     new_comment = Comments(  # si todo es okey, creamos una nueva intancia en la db de comments y basicamente creamso un nuevo comentario
         content=comment_content,
@@ -310,9 +386,9 @@ def create_comment(note_id):
     try:
         db.session.commit()  # guardamos
         return jsonify(new_comment.serialize()), 201
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"msg": f"Ocurrió un error inesperado: {str(e)}"}), 500
+        return server_error()
 
 # MAIN Endpoint para perfil (ahora incluye la bio)
 
@@ -361,8 +437,8 @@ def get_user_notes():
 
         return jsonify(serialized_notes), 200
 
-    except Exception as e:
-        return jsonify({"msg": f"Error: {str(e)}"}), 500
+    except Exception:
+        return server_error()
 
 # Endpoint para obtener una nota por ID
 
@@ -373,19 +449,22 @@ def get_note_by_id(note_id):
     if not note:
         return jsonify({"msg": "Nota no encontrada"}), 404
 
-    user = User.query.get(note.user_id)
+    # Antes se devolvía el usuario aunque la nota fuera anónima, y también
+    # user_id: cualquiera podía saber quién la escribió. Ahora el autor solo
+    # sale si la nota no es anónima, y en vez del id devolvemos "is_owner",
+    # que solo es true para quien la escribió (si manda su token).
     user_info = None
-    if user:
+    if not note.is_anonymous and note.user:
         user_info = {
-            "username": user.username,
+            "username": note.user.username,
         }
 
     serialized_note = {
         "note_id": note.note_id,
         "title": note.title,
         "content": note.content,
-        "user_id": note.user_id,
         "is_anonymous": note.is_anonymous,
+        "is_owner": optional_user_id() == note.user_id,
         "user_info": user_info,  # lo agregamos al resultado serializado
         "tags": [{"tag_id": tag.tag_id, "name": tag.name} for tag in note.tags]
     }
@@ -401,8 +480,10 @@ def update_user_bio():
     current_user_id = get_jwt_identity()
     user = User.query.get(current_user_id)
 
-    data = request.get_json()
-    bio = data.get('bio', '')
+    data = request.get_json(silent=True) or {}
+    bio, error = clean_text(data, "bio", "bio", required=False)
+    if error:
+        return jsonify({"msg": error}), 400
 
     user.bio = bio
     db.session.commit()
@@ -442,11 +523,10 @@ def remove_profile_picture():
 @jwt_required()
 def update_comment(comment_id):
     current_user_id = int(get_jwt_identity())
-    body = request.get_json()
-    new_content = body.get('comment')
-
-    if not new_content or not new_content.strip():
-        return jsonify({"msg": "El comentario no puede estar vacío."}), 400
+    body = request.get_json(silent=True) or {}
+    new_content, error = clean_text(body, "comment", "comentario")
+    if error:
+        return jsonify({"msg": error}), 400
 
     comment = Comments.query.get(comment_id)
     if not comment:
@@ -468,9 +548,9 @@ def update_comment(comment_id):
             "created_at": comment.created_at.isoformat() if comment.created_at else None,
             "updated_at": comment.updated_at.isoformat() if comment.updated_at else None
         }), 200
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"msg": f"Ocurrió un error al actualizar el comentario: {str(e)}"}), 500
+        return server_error()
 
 # MAIN NUEVO ENDPOINT: para eliminar un comentario
 
@@ -490,9 +570,9 @@ def delete_comment(comment_id):
         db.session.delete(comment)
         db.session.commit()
         return jsonify({"msg": "Comentario eliminado exitosamente."}), 200
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"msg": f"Ocurrió un error al eliminar el comentario: {str(e)}"}), 500
+        return server_error()
 
 # endpoint para eliminar una nota
 
@@ -514,10 +594,10 @@ def delete_note(note_id):
         db.session.delete(note)  # eliminamos
         db.session.commit()  # guardamos
         return jsonify({"msg": "Nota eliminada exitosamente"}), 200
-    except Exception as e:
+    except Exception:
         # si hay errores nos vamos a 0 para evitar que la informacion se quede en el aire
         db.session.rollback()
-        return jsonify({"msg": f"Ocurrió un error inesperado: {str(e)}"}), 500
+        return server_error()
 
 # NUEVO ENDPOINT: Para votar en notas y comentarios
 
@@ -651,9 +731,9 @@ def add_favorite(note_id):
     try:
         db.session.commit()
         return jsonify({"msg": "Nota agregada a favoritos"}), 201
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"msg": f"Error interno: {str(e)}"}), 500
+        return server_error()
 
 # Eliminar nota de favoritos
 @api.route('/favorites/<int:note_id>', methods=['DELETE'])
@@ -669,9 +749,9 @@ def remove_favorite(note_id):
     try:
         db.session.commit()
         return jsonify({"msg": "Nota removida de favoritos"}), 200
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        return jsonify({"msg": f"Error interno: {str(e)}"}), 500
+        return server_error()
 
 # Obtener lista de notas favoritas del usuario
 @api.route('/favorites', methods=['GET'])
