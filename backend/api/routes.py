@@ -18,6 +18,7 @@ from api.storage import (
 )
 
 from api.models import UserNoteFavorites
+import requests
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
 
@@ -71,6 +72,48 @@ def server_error(msg="Ocurrió un error inesperado. Inténtalo de nuevo."):
     """
     current_app.logger.exception("Error interno en la API")
     return jsonify({"msg": msg}), 500
+
+
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+
+def verify_captcha(token):
+    """Comprueba con Cloudflare Turnstile que el registro lo hace una persona.
+
+    Devuelve None si todo va bien, o (mensaje, código_http) si no.
+    El token lo genera el widget del navegador; aquí lo validamos en el
+    servidor, porque un bot puede llamar a la API sin pasar por el navegador.
+    Docs: https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+    """
+    secret = os.getenv("TURNSTILE_SECRET_KEY")
+    if not secret:
+        # En local se puede trabajar sin captcha. En producción no: si falta
+        # la clave, mejor no dejar registrarse que dejar pasar a los bots.
+        if os.getenv("FLASK_DEBUG") == "1":
+            return None
+        current_app.logger.error("Falta TURNSTILE_SECRET_KEY: registro bloqueado")
+        return "El registro no está disponible ahora mismo.", 503
+
+    if not isinstance(token, str) or not token or len(token) > 2048:
+        return "Completa la verificación anti-bots.", 400
+
+    payload = {"secret": secret, "response": token}
+    # IP del visitante (opcional para Cloudflare). En Vercel llega en
+    # X-Forwarded-For; el primer valor es el cliente.
+    client_ip = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+    if client_ip:
+        payload["remoteip"] = client_ip
+
+    try:
+        response = requests.post(TURNSTILE_VERIFY_URL, data=payload, timeout=5)
+        result = response.json()
+    except (requests.RequestException, ValueError):
+        current_app.logger.exception("No se pudo contactar con Turnstile")
+        return "No se pudo verificar el captcha. Inténtalo de nuevo.", 503
+
+    if not result.get("success"):
+        return "La verificación anti-bots ha fallado. Inténtalo de nuevo.", 400
+    return None
 
 
 def optional_user_id():
@@ -283,6 +326,12 @@ def create_note():
 def create_user():
 
     data = request.get_json(silent=True) or {}
+
+    captcha_error = verify_captcha(data.get("captcha_token"))
+    if captcha_error:
+        message, status = captcha_error
+        return jsonify({"error": message}), status
+
     fields = {}
     for field, label in [("email", "email"), ("password", "contraseña"),
                          ("first_name", "nombre"), ("last_name", "apellido"),

@@ -132,8 +132,65 @@ def test_comment_on_missing_note_is_404(client, user, auth_headers):
     assert response.status_code == 404
 
 
-def test_register_validates_lengths(client, app):
-    body = {"email": "c@example.com", "password": "12345678",
+class FakeTurnstile:
+    """Sustituye a la API de Cloudflare en los tests (sin red)."""
+
+    def __init__(self, success):
+        self.success = success
+        self.calls = []
+
+    def __call__(self, url, data, timeout):
+        self.calls.append(data)
+        outer = self
+
+        class Response:
+            @staticmethod
+            def json():
+                return {"success": outer.success}
+
+        return Response()
+
+
+def captcha(monkeypatch, success=True):
+    from api import routes
+    monkeypatch.setenv("TURNSTILE_SECRET_KEY", "secreto-de-prueba")
+    fake = FakeTurnstile(success)
+    monkeypatch.setattr(routes.requests, "post", fake)
+    return fake
+
+
+SIGNUP = {"email": "c@example.com", "password": "12345678", "first_name": "C",
+          "last_name": "D", "username": "carla", "captcha_token": "token"}
+
+
+def test_register_needs_captcha(client, app, monkeypatch):
+    captcha(monkeypatch)
+    body = {k: v for k, v in SIGNUP.items() if k != "captcha_token"}
+    assert client.post("/api/user", json=body).status_code == 400
+    assert User.query.filter_by(username="carla").first() is None
+
+
+def test_register_rejects_failed_captcha(client, app, monkeypatch):
+    fake = captcha(monkeypatch, success=False)
+    assert client.post("/api/user", json=SIGNUP).status_code == 400
+    assert fake.calls[0]["secret"] == "secreto-de-prueba"
+    assert User.query.filter_by(username="carla").first() is None
+
+
+def test_register_works_with_valid_captcha(client, app, monkeypatch):
+    captcha(monkeypatch)
+    assert client.post("/api/user", json=SIGNUP).status_code == 201
+
+
+def test_register_blocked_in_production_without_captcha_key(client, app, monkeypatch):
+    monkeypatch.delenv("TURNSTILE_SECRET_KEY", raising=False)
+    monkeypatch.setenv("FLASK_DEBUG", "0")
+    assert client.post("/api/user", json=SIGNUP).status_code == 503
+
+
+def test_register_validates_lengths(client, app, monkeypatch):
+    captcha(monkeypatch)
+    body = {"email": "c@example.com", "password": "12345678", "captcha_token": "t",
             "first_name": "C", "last_name": "D", "username": "u" * 51}
     assert client.post("/api/user", json=body).status_code == 400
     body["username"] = "carla"

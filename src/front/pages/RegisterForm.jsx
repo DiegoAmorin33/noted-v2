@@ -5,6 +5,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { GoogleLogin } from '@react-oauth/google';
 import '../styles/auth.css';
+import Turnstile, { TURNSTILE_SITE_KEY } from '../components/Turnstile';
 
 const RegisterForm = () => {
   const { actions } = useGlobalReducer();
@@ -21,6 +22,8 @@ const RegisterForm = () => {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   const handleChange = (event) => {
     setUser({ ...user, [event.target.name]: event.target.value });
@@ -38,9 +41,13 @@ const RegisterForm = () => {
       setError("La contraseña debe tener al menos 8 caracteres");
       return;
     }
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setError("Completa la verificación anti-bots antes de registrarte");
+      return;
+    }
 
     try {
-      const signupSuccess = await actions.signup(user);
+      const signupSuccess = await actions.signup({ ...user, captcha_token: captchaToken });
       if (signupSuccess) {
         const token = localStorage.getItem("token");
         await actions.getUser(token);
@@ -49,6 +56,8 @@ const RegisterForm = () => {
       }
     } catch (err) {
       setError(err.message);
+      // El token del captcha ya se ha gastado: pedimos uno nuevo.
+      setCaptchaReset((n) => n + 1);
     }
   };
 
@@ -109,6 +118,8 @@ const RegisterForm = () => {
               <FontAwesomeIcon icon={showConfirmPassword ? faEye : faEyeSlash} />
             </span>
           </div>
+
+          <Turnstile onToken={setCaptchaToken} onError={setError} resetKey={captchaReset} />
 
           <button className="btn btn-lg auth-primary-btn mt-2" type="submit">Registrarme</button>
 
