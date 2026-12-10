@@ -113,7 +113,16 @@ export const actions = (dispatch) => ({
                     throw new Error(errorMessage);
                 }
 
-                if (resp.status === 400) throw new Error("Datos de registro inválidos");
+                if (resp.status === 400) {
+                    // La API explica qué falla (campo demasiado largo, captcha…).
+                    let message = "Datos de registro inválidos";
+                    try {
+                        message = JSON.parse(responseText).error || message;
+                    } catch {
+                        // respuesta sin JSON: dejamos el mensaje genérico
+                    }
+                    throw new Error(message);
+                }
                 if (resp.status === 409) throw new Error("El usuario ya existe");
                 if (!resp.ok) {
                     throw new Error(`Error en el registro: ${resp.status} - ${responseText}`);
