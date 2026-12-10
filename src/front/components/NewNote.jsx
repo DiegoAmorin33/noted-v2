@@ -3,7 +3,13 @@ import { BACKEND_URL } from "../config";
 import "bootstrap/dist/js/bootstrap.bundle.min.js";
 import { useNavigate } from "react-router-dom";
 
-export const NewNote = () => {
+// El id del modal se exporta para que otros botones (por ejemplo, los de la
+// barra de navegación en escritorio y en móvil) puedan abrirlo.
+export const NEW_NOTE_MODAL_ID = "exampleModal";
+
+// showTrigger: si es false, no se pinta el botón propio y solo queda el modal.
+// La barra de navegación lo usa así para tener un único modal en la página.
+export const NewNote = ({ showTrigger = true }) => {
   const [content, setContent] = useState("");
   const textareaRef = useRef(null);
   const [availableTags, setAvailableTags] = useState([]);
@@ -117,14 +123,16 @@ export const NewNote = () => {
 
   return (
     <div className="">
-      <button
-        type="button"
-        className="btn btn-primary btn-sm"
-        data-bs-toggle="modal"
-        data-bs-target="#exampleModal"
-      >
-        New Note!
-      </button>
+      {showTrigger && (
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          data-bs-toggle="modal"
+          data-bs-target={`#${NEW_NOTE_MODAL_ID}`}
+        >
+          Nueva nota
+        </button>
+      )}
 
       {/* Modal para crear una nota */}
       <div
