@@ -40,7 +40,12 @@ export const applyTheme = (theme) => {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   // Hace que el navegador pinte en oscuro sus propios controles (scroll, inputs).
-  root.style.colorScheme = theme;
+  // "only light": en modo claro le decimos al navegador que NO oscurezca la
+  // página por su cuenta. Chrome en Android (y otros navegadores con "modo
+  // oscuro forzado") pueden invertir los colores de una web clara; según la
+  // documentación de Chrome, "only light" impide ese oscurecido automático.
+  // En modo noche usamos "dark" porque ya tenemos nuestro propio tema oscuro.
+  root.style.colorScheme = theme === "dark" ? "dark" : "only light";
   listeners.forEach((listener) => listener());
 };
 
