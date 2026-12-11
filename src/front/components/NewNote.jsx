@@ -48,6 +48,9 @@ export const NewNote = () => {
   const [isAnonymous, setIsAnonymous] = useState(true);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  // Candado síncrono contra el doble envío: el estado "sending" tarda un
+  // render en desactivar el botón; una ref cambia al instante.
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     fetch(`${BACKEND_URL}/api/tags`)
@@ -89,6 +92,8 @@ export const NewNote = () => {
       return;
     }
 
+    if (sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     try {
       const response = await fetch(`${BACKEND_URL}/api/notes`, {
@@ -108,6 +113,7 @@ export const NewNote = () => {
     } catch {
       setError("No hay conexión. Inténtalo de nuevo.");
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };

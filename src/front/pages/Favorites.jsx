@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { NoteCard } from "../components/NoteCard";
 import { applyVote, postVote } from "../lib/vote";
+import { deleteNote } from "../lib/notes";
 import { toast } from "../ui/toast";
 import { btnPrimary, headingClass, pageClass } from "../ui/styles";
 
@@ -47,6 +48,19 @@ const Favorites = () => {
     }
   };
 
+  // Borrar una nota tuya: primero la API (que comprueba que eres el autor)
+  // y, si responde bien, la quitamos de la lista; su tarjeta sale animada.
+  const handleDelete = async (note) => {
+    const id = note.note_id ?? note.id;
+    const result = await deleteNote(id);
+    if (!result.ok) {
+      toast.error(result.msg || "No se pudo eliminar la nota.");
+      return;
+    }
+    actions.setFavorites((Array.isArray(store.favorites) ? store.favorites : []).filter((n) => (n.note_id ?? n.id) !== id));
+    toast.success("Nota eliminada.");
+  };
+
   const favorites = Array.isArray(store.favorites) ? store.favorites : [];
 
   return (
@@ -85,6 +99,7 @@ const Favorites = () => {
                     isFavorite
                     onVote={handleVote}
                     onToggleFavorite={removeFavorite}
+                    onDelete={handleDelete}
                   />
                 );
               })}

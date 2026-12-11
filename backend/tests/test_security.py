@@ -296,3 +296,39 @@ def test_lists_include_my_vote_only_with_token(client, user, auth_headers):
     assert mine == {"Votada": -1, "Sin voto": 0}
     favs = client.get("/api/favorites", headers=auth_headers).get_json()
     assert [f["my_vote"] for f in favs] == [-1]
+
+
+# ---------- Notas duplicadas y borrar ----------
+
+def test_same_note_twice_in_a_row_is_rejected(client, user, auth_headers):
+    make_note(user)  # crea la etiqueta Deportes
+    body = {"title": "Doble", "content": "Clic", "tags": ["Deportes"]}
+
+    assert client.post("/api/notes", json=body, headers=auth_headers).status_code == 201
+    assert client.post("/api/notes", json=body, headers=auth_headers).status_code == 409
+    # Otro texto sí se puede publicar enseguida.
+    other = {**body, "content": "Otra cosa"}
+    assert client.post("/api/notes", json=other, headers=auth_headers).status_code == 201
+
+
+def test_only_the_author_can_delete_a_note(client, user, auth_headers):
+    note = make_note(user, anonymous=True)
+    stranger = other_user()
+    stranger_headers = {
+        "Authorization": f"Bearer {create_access_token(identity=str(stranger.id))}"}
+    url = f"/api/notes/{note.note_id}"
+
+    assert client.delete(url).status_code == 401
+    assert client.delete(url, headers=stranger_headers).status_code == 403
+    assert client.delete(url, headers=auth_headers).status_code == 200
+    assert Notes.query.get(note.note_id) is None
+
+
+def test_is_owner_flag_only_marks_my_notes(client, user, auth_headers):
+    make_note(user, title="Mía", anonymous=True)
+    make_note(other_user(), title="Ajena")
+
+    feed = {n["title"]: n for n in client.get("/api/notes", headers=auth_headers).get_json()}
+    assert feed["Mía"]["is_owner"] is True and feed["Ajena"]["is_owner"] is False
+    # Sin token no hay is_owner: una nota anónima no revela a su autor.
+    assert all("is_owner" not in n for n in client.get("/api/notes").get_json())

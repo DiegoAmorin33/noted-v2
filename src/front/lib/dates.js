@@ -12,9 +12,15 @@ const UNITS = [
   ["minute", 60],
 ];
 
+// La API guarda las fechas en UTC pero sin zona ("2026-12-11T18:27:08"). El
+// navegador lee una fecha así como hora LOCAL, y en Uruguay (UTC-3) las notas
+// salían "dentro de 3 horas". Si no trae zona, le añadimos "Z" (= UTC).
+const NO_TIMEZONE = /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
 export const parseDate = (value) => {
   if (!value) return null;
-  const date = new Date(value);
+  const text = typeof value === "string" && NO_TIMEZONE.test(value) ? `${value}Z` : value;
+  const date = new Date(text);
   return Number.isNaN(date.getTime()) ? null : date;
 };
 

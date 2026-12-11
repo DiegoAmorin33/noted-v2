@@ -31,7 +31,11 @@ export const useNewNotes = (notes, enabled) => {
   // queue=false: solo las devuelve, para meterlas ya (al pulsar "Actualizar").
   const check = useCallback(async ({ queue = true } = {}) => {
     try {
-      const response = await fetch(`${BACKEND_URL}/api/notes`);
+      // Con token, la API marca tus notas (is_owner) y tu voto (my_vote).
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${BACKEND_URL}/api/notes`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!response.ok) return [];
       const data = await response.json();
       const fresh = data.filter((n) => !knownIds.current.has(getId(n)));

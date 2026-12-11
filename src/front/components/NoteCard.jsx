@@ -2,7 +2,8 @@ import React from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
-import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp } from "react-icons/fi";
+import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
+import ConfirmButton from "../ui/ConfirmButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 
@@ -62,7 +63,7 @@ ActionButton.propTypes = {
 // una ref para sacarla del flujo mientras se anima su salida. En React 18 un
 // componente función solo recibe refs si se envuelve en forwardRef.
 export const NoteCard = React.forwardRef(function NoteCard(
-  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, onVote, onToggleFavorite },
+  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, onVote, onToggleFavorite, onDelete },
   ref
 ) {
   const id = note.note_id ?? note.id;
@@ -149,6 +150,22 @@ export const NoteCard = React.forwardRef(function NoteCard(
               <FiMessageSquare size={17} aria-hidden="true" />
               <span>{note.comments_count || 0}</span>
             </Link>
+            {/* Papelera: solo en tus notas (is_owner lo calcula la API con tu
+                token). Pide confirmación en la misma tarjeta antes de borrar. */}
+            {note.is_owner && onDelete && (
+              <div className="tw:ml-auto">
+                <ConfirmButton
+                  question="¿Borrar?"
+                  confirmLabel="Sí"
+                  cancelLabel="No"
+                  onConfirm={() => onDelete(note)}
+                  label="Eliminar nota"
+                  className={`tw:inline-flex tw:size-11 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:text-current tw:opacity-80 tw:cursor-pointer tw:hover:opacity-100 tw:hover:bg-white/50 tw:dark:hover:bg-white/10 ${focusRing}`}
+                >
+                  <FiTrash2 size={17} aria-hidden="true" />
+                </ConfirmButton>
+              </div>
+            )}
           </div>
         </div>
       </article>
@@ -164,6 +181,7 @@ NoteCard.propTypes = {
   isNew: PropTypes.bool,
   onVote: PropTypes.func,
   onToggleFavorite: PropTypes.func,
+  onDelete: PropTypes.func,
 };
 
 export default NoteCard;
