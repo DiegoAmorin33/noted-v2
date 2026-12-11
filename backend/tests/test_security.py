@@ -332,3 +332,19 @@ def test_is_owner_flag_only_marks_my_notes(client, user, auth_headers):
     assert feed["Mía"]["is_owner"] is True and feed["Ajena"]["is_owner"] is False
     # Sin token no hay is_owner: una nota anónima no revela a su autor.
     assert all("is_owner" not in n for n in client.get("/api/notes").get_json())
+
+
+def test_note_detail_has_vote_counts_and_my_vote(client, user, auth_headers):
+    note = make_note(user)
+    voter = other_user()
+    db.session.add(Votes(user_id=voter.id, note_id=note.note_id, vote_type=1))
+    db.session.commit()
+    voter_headers = {
+        "Authorization": f"Bearer {create_access_token(identity=str(voter.id))}"}
+    url = f"/api/notes/{note.note_id}"
+
+    public = client.get(url).get_json()
+    assert public["positive_votes"] == 1 and public["created_at"]
+    mine = client.get(url, headers=voter_headers).get_json()
+    assert mine["my_vote"] == 1 and mine["is_owner"] is False
+    assert client.get(url, headers=auth_headers).get_json()["is_owner"] is True

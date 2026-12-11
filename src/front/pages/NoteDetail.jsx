@@ -6,6 +6,7 @@ import { FiArrowLeft, FiEdit2, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-
 import { BACKEND_URL } from "../config";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
+import { profilePath } from "../lib/usernames";
 import { toast } from "../ui/toast";
 import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
@@ -108,10 +109,9 @@ const NoteDetail = () => {
         const data = await response.json();
         setNote(data);
         
-        // Obtener voto del usuario para la nota
+        // La API ya trae tu voto (my_vote) cuando mandas el token.
         if (token) {
-          const userVote = await getUserVoteForNote(id);
-          setUserVotes(prev => ({...prev, [id]: userVote}));
+          setUserVotes(prev => ({...prev, [id]: data.my_vote || 0}));
         }
       } else {
         console.error("Error al obtener la nota.");
@@ -120,29 +120,6 @@ const NoteDetail = () => {
     } catch (error) {
       console.error("Error en la conexión:", error);
       setNote(null);
-    }
-  };
-
-  // Función para obtener el voto del usuario para una nota
-  const getUserVoteForNote = async (noteId) => {
-    const token = localStorage.getItem("token");
-    if (!token) return 0;
-    
-    try {
-      const response = await fetch(`${API_URL}/api/votes/my-vote?note_id=${noteId}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        return data.vote_type;
-      }
-      return 0;
-    } catch (error) {
-      console.error("Error obteniendo voto:", error);
-      return 0;
     }
   };
 
@@ -474,7 +451,13 @@ const NoteDetail = () => {
             {note.title}
           </h1>
           <p className="tw:m-0 tw:text-sm tw:opacity-85" title={formatExact(note.created_at)}>
-            {note.is_anonymous || !note.user_info ? "Anónimo" : `@${note.user_info.username}`}
+            {note.is_anonymous || !note.user_info ? (
+              "Anónimo"
+            ) : (
+              <Link to={profilePath(note.user_info.username)} className={`tw:rounded tw:font-semibold tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}>
+                @{note.user_info.username}
+              </Link>
+            )}
             {note.created_at && ` · ${formatRelative(note.created_at)}`}
           </p>
 
@@ -547,10 +530,13 @@ const NoteDetail = () => {
                   >
                     <div className="tw:flex tw:flex-wrap tw:items-baseline tw:justify-between tw:gap-2">
                       <p className="tw:m-0 tw:text-sm">
-                        <span className="tw:font-semibold">
-                          {[comment.first_name, comment.last_name].filter(Boolean).join(" ") || comment.username}
-                        </span>{" "}
-                        <span className="tw:text-gray-500 tw:dark:text-gray-400">@{comment.username}</span>
+                        {/* Los comentarios nunca son anónimos: siempre enlazan al perfil */}
+                        <Link to={profilePath(comment.username)} className={`tw:group tw:rounded tw:text-inherit tw:no-underline ${focusRing}`}>
+                          <span className="tw:font-semibold tw:group-hover:underline">
+                            {[comment.first_name, comment.last_name].filter(Boolean).join(" ") || comment.username}
+                          </span>{" "}
+                          <span className="tw:text-gray-500 tw:dark:text-gray-400">@{comment.username}</span>
+                        </Link>
                       </p>
                       <span className="tw:text-xs tw:text-gray-500 tw:dark:text-gray-400" title={formatExact(comment.created_at)}>
                         {formatRelative(comment.created_at)}

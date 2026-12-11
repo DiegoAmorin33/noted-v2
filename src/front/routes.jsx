@@ -9,6 +9,7 @@ import NoteDetail from "./pages/NoteDetail";
 import RegisterForm from "./pages/RegisterForm";
 import LoginForm from "./pages/LoginForm";
 import Profile from "./pages/Profile";
+import PublicProfile from "./pages/PublicProfile";
 import Favorites from "./pages/Favorites";
 import Contact from "./components/Contact";
 import AboutUs from "./components/AboutUs";
@@ -28,6 +29,7 @@ export const router = createBrowserRouter(
         {/* Nested Routes: Defines sub-routes within the BaseHome component. */}
         <Route path="/" element={<Home />} />
         <Route path="/Profile" element={<Profile />} />
+        <Route path="/u/:username" element={<PublicProfile />} />
         <Route path="/RegisterForm" element={<RegisterForm />} />
         <Route path="/login" element={<LoginForm />} />
         <Route path="/noteDetail/:id" element={<NoteDetail />} />

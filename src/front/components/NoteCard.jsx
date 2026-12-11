@@ -6,6 +6,7 @@ import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp, FiTrash2 } from "rea
 import ConfirmButton from "../ui/ConfirmButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
+import { profilePath } from "../lib/usernames";
 
 // Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
 //
@@ -77,6 +78,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
       ? authorData.username ||
         (authorData.first_name && authorData.last_name ? `${authorData.first_name} ${authorData.last_name}` : "Usuario")
       : "Anónimo";
+  const authorUsername = !note.is_anonymous && authorData?.username ? authorData.username : null;
   const tilt = TILTS[Number(id) % TILTS.length] || TILTS[index % TILTS.length];
 
   return (
@@ -131,7 +133,20 @@ export const NoteCard = React.forwardRef(function NoteCard(
 
         <div className="tw:mt-auto tw:flex tw:flex-col tw:gap-1 tw:pt-1">
           <span className="tw:truncate tw:text-[13px] tw:opacity-85" title={formatExact(date)}>
-            {author} · <time dateTime={date}>{formatRelative(date)}</time>
+            {/* Solo las notas con autor visible enlazan a un perfil: una nota
+                anónima no lleva a ningún sitio (el servidor ya manda user_info
+                en null, así que tampoco se puede averiguar el autor). */}
+            {authorUsername ? (
+              <Link
+                to={profilePath(authorUsername)}
+                className={`tw:rounded tw:font-semibold tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
+              >
+                @{authorUsername}
+              </Link>
+            ) : (
+              author
+            )}{" "}
+            · <time dateTime={date}>{formatRelative(date)}</time>
           </span>
           <div className="tw:-ml-2 tw:flex tw:flex-wrap tw:items-center">
             <ActionButton active={userVote === 1} label="Me gusta" onClick={() => onVote?.(id, 1)}>

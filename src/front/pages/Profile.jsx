@@ -10,8 +10,9 @@ import { applyVote, postVote } from "../lib/vote";
 import { deleteNote } from "../lib/notes";
 import { toast } from "../ui/toast";
 import ConfirmButton from "../ui/ConfirmButton";
+import { USERNAME_RULES, usernameError } from "../lib/usernames";
 import {
-  btnGhost, btnPrimary, cardClass, focusRing, headingClass, labelClass, pageClass, textareaClass,
+  btnGhost, btnPrimary, cardClass, focusRing, headingClass, inputClass, labelClass, pageClass, textareaClass,
 } from "../ui/styles";
 
 // Mismos límites que el backend (routes.py): así avisamos antes de subir nada.
@@ -40,6 +41,10 @@ const Profile = () => {
   const [editingBio, setEditingBio] = useState(false);
   const [savingBio, setSavingBio] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [username, setUsername] = useState("");
+  const [editingName, setEditingName] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState("");
   const fileRef = useRef(null);
 
   // Si el token caducó (401/422), lo borramos y mandamos al login.
@@ -60,6 +65,7 @@ const Profile = () => {
     const data = await response.json();
     setProfile(data);
     setBio(data.bio || "");
+    setUsername(data.username || "");
   };
 
   const fetchNotes = async () => {
@@ -168,6 +174,51 @@ const Profile = () => {
   const cancelBio = () => {
     setBio(profile?.bio || "");
     setEditingBio(false);
+  };
+
+  // ---------- Nombre de usuario ----------
+  const saveUsername = async (e) => {
+    e.preventDefault();
+    const wanted = username.trim();
+    const error = usernameError(wanted);
+    if (error) {
+      setNameError(error);
+      return;
+    }
+    setSavingName(true);
+    setNameError("");
+    try {
+      const response = await fetch(`${BACKEND_URL}/api/profile/username`, {
+        method: "PUT",
+        headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ username: wanted }),
+      });
+      if (handleExpired(response)) return;
+      if (!response.ok) {
+        // 400 = no cumple las reglas, 409 = ya lo usa otra persona
+        setNameError(await apiError(response, "No se pudo cambiar el nombre de usuario."));
+        return;
+      }
+      const data = await response.json();
+      setProfile((prev) => ({ ...prev, username: data.username }));
+      setUsername(data.username);
+      setEditingName(false);
+      // La barra de navegación lee el nombre del store: lo recargamos.
+      actions.getUser(localStorage.getItem("token"));
+      // Tus notas muestran el autor: las pedimos otra vez con el nombre nuevo.
+      fetchNotes().catch(() => {});
+      toast.success("Nombre de usuario actualizado.");
+    } catch {
+      setNameError("No se pudo conectar. Inténtalo de nuevo.");
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const cancelUsername = () => {
+    setUsername(profile?.username || "");
+    setNameError("");
+    setEditingName(false);
   };
 
   // ---------- Votos y favoritos en "Mis notas" ----------
@@ -289,7 +340,43 @@ const Profile = () => {
             <h1 className={`${headingClass} tw:text-3xl tw:break-words`}>
               {profile.first_name} {profile.last_name}
             </h1>
-            <p className="tw:mt-1 tw:mb-4 tw:text-gray-600 tw:dark:text-gray-300">@{profile.username}</p>
+            {editingName ? (
+              <form onSubmit={saveUsername} className="tw:mt-2 tw:mb-4" noValidate>
+                <label htmlFor="username" className={labelClass}>Nombre de usuario</label>
+                <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2">
+                  <div className="tw:relative tw:min-w-0 tw:flex-1 tw:basis-56">
+                    <span aria-hidden="true" className="tw:pointer-events-none tw:absolute tw:top-1/2 tw:left-4 tw:-translate-y-1/2 tw:text-gray-500 tw:dark:text-gray-400">@</span>
+                    <input
+                      id="username"
+                      className={`${inputClass} tw:pl-8`}
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      maxLength={20}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-describedby="username-hint"
+                      aria-invalid={nameError ? "true" : undefined}
+                      autoFocus
+                    />
+                  </div>
+                  <button type="submit" className={btnPrimary} disabled={savingName}>
+                    {savingName ? "Guardando…" : "Guardar"}
+                  </button>
+                  <button type="button" className={btnGhost} onClick={cancelUsername}>Cancelar</button>
+                </div>
+                <p id="username-hint" role={nameError ? "alert" : undefined} className={`tw:mt-1 tw:mb-0 tw:text-xs ${nameError ? "tw:text-red-700 tw:dark:text-red-300" : "tw:text-gray-600 tw:dark:text-gray-400"}`}>
+                  {nameError || USERNAME_RULES}
+                </p>
+              </form>
+            ) : (
+              <div className="tw:mt-1 tw:mb-4 tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-1">
+                <span className="tw:text-gray-600 tw:dark:text-gray-300">@{profile.username}</span>
+                <button type="button" className={`${btnGhost} tw:min-h-9 tw:px-3 tw:text-sm`} onClick={() => setEditingName(true)} aria-label="Cambiar nombre de usuario">
+                  <FiEdit2 aria-hidden="true" /> Cambiar
+                </button>
+              </div>
+            )}
 
             {editingBio ? (
               <form onSubmit={saveBio}>
