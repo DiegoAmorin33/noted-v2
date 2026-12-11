@@ -6,6 +6,7 @@ import Turnstile, { TURNSTILE_SITE_KEY } from "../components/Turnstile";
 import { Field, Notice } from "../ui/Field";
 import { btnPrimary, textLink } from "../ui/styles";
 import { toast } from "../ui/toast";
+import { USERNAME_RULES, usernameError } from "../lib/usernames";
 
 const RegisterForm = () => {
   const { actions } = useGlobalReducer();
@@ -26,6 +27,11 @@ const RegisterForm = () => {
     event.preventDefault();
     setError("");
 
+    const nameError = usernameError(user.username.trim());
+    if (nameError) {
+      setError(nameError);
+      return;
+    }
     if (user.password !== confirmPassword) {
       setError("Las contraseñas no coinciden");
       return;
@@ -41,7 +47,7 @@ const RegisterForm = () => {
 
     setSending(true);
     try {
-      const signupSuccess = await actions.signup({ ...user, captcha_token: captchaToken });
+      const signupSuccess = await actions.signup({ ...user, username: user.username.trim(), captcha_token: captchaToken });
       if (signupSuccess) {
         const token = localStorage.getItem("token");
         await actions.getUser(token);
@@ -90,7 +96,9 @@ const RegisterForm = () => {
           <Field label="Nombre" name="first_name" autoComplete="given-name" maxLength={100} value={user.first_name} onChange={handleChange} required />
           <Field label="Apellido" name="last_name" autoComplete="family-name" maxLength={100} value={user.last_name} onChange={handleChange} required />
         </div>
-        <Field label="Nombre de usuario" name="username" autoComplete="username" maxLength={50} value={user.username} onChange={handleChange} required />
+        {/* autoComplete="off": con "username" el navegador rellenaba aquí tu email
+            y acababa saliendo como autor de las notas. */}
+        <Field label="Nombre de usuario" name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={20} hint={USERNAME_RULES} value={user.username} onChange={handleChange} required />
         <Field label="Correo electrónico" name="email" type="email" autoComplete="email" maxLength={120} value={user.email} onChange={handleChange} required />
         <Field label="Contraseña" name="password" type="password" autoComplete="new-password" maxLength={128} hint="Mínimo 8 caracteres" value={user.password} onChange={handleChange} required />
         <Field label="Confirmar contraseña" type="password" autoComplete="new-password" maxLength={128} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
