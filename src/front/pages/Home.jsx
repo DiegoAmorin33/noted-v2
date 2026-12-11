@@ -9,6 +9,7 @@ import NoteCard from "../components/NoteCard";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
 import { applyVote, postVote } from "../lib/vote";
+import { deleteNote } from "../lib/notes";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -99,6 +100,20 @@ export const Home = () => {
       return;
     }
     toast.error(result.msg || "No se pudo registrar el voto.");
+  };
+
+  // Borrar una nota tuya: primero la API (que comprueba que eres el autor)
+  // y, si responde bien, la quitamos de la lista; su tarjeta sale animada.
+  const handleDelete = async (note) => {
+    const id = note.note_id ?? note.id;
+    const result = await deleteNote(id);
+    if (!result.ok) {
+      toast.error(result.msg || "No se pudo eliminar la nota.");
+      return;
+    }
+    setNotes((prev) => prev.filter((n) => (n.note_id ?? n.id) !== id));
+    if (isNoteFavorited(id)) actions.getFavorites();
+    toast.success("Nota eliminada.");
   };
 
   const isNoteFavorited = (noteId) => {
@@ -366,6 +381,7 @@ export const Home = () => {
                       isNew={freshIds.has(id)}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
+                      onDelete={handleDelete}
                     />
                   );
                 })}

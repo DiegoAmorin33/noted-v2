@@ -299,6 +299,19 @@ def create_note():
     if len(tag_names) > 5 or not all(isinstance(t, str) for t in tag_names):
         return jsonify({"msg": "Elige entre 1 y 5 etiquetas válidas"}), 400
 
+    # Evita notas duplicadas: si este usuario publicó exactamente el mismo
+    # título y texto hace menos de 2 minutos, es un doble envío (doble clic,
+    # reintento por conexión lenta...). Respondemos 409 Conflict.
+    since = datetime.datetime.utcnow() - datetime.timedelta(minutes=2)
+    duplicate = Notes.query.filter(
+        Notes.user_id == int(current_user_id),
+        Notes.title == title,
+        Notes.content == content,
+        Notes.created_at >= since,
+    ).first()
+    if duplicate:
+        return jsonify({"msg": "Ya publicaste esta nota hace un momento."}), 409
+
     new_note = Notes(  # creamos una nueva instancia de Notes
         title=title,
         content=content,
@@ -483,7 +496,12 @@ def with_my_votes(notes, user_id):
         rows = Votes.query.filter(Votes.user_id == int(user_id),
                                   Votes.note_id.in_(ids)).all()
         mine = {v.note_id: v.vote_type for v in rows}
-    return [{**n.serialize(), "my_vote": mine.get(n.note_id, 0)} for n in notes]
+    uid = int(user_id)
+    # is_owner: si la nota es tuya (para enseñarte la papelera). Solo se
+    # calcula con tu propio token, así que no revela autores de notas anónimas
+    # a nadie más. Borrar de verdad lo decide DELETE /notes/<id>, no esto.
+    return [{**n.serialize(), "my_vote": mine.get(n.note_id, 0),
+             "is_owner": n.user_id == uid} for n in notes]
 
 
 @api.route('/profile/notes', methods=['GET'])
