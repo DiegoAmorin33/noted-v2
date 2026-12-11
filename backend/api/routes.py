@@ -528,25 +528,15 @@ def get_note_by_id(note_id):
     if not note:
         return jsonify({"msg": "Nota no encontrada"}), 404
 
-    # Antes se devolvía el usuario aunque la nota fuera anónima, y también
-    # user_id: cualquiera podía saber quién la escribió. Ahora el autor solo
-    # sale si la nota no es anónima, y en vez del id devolvemos "is_owner",
-    # que solo es true para quien la escribió (si manda su token).
-    user_info = None
-    if not note.is_anonymous and note.user:
-        user_info = {
-            "username": note.user.username,
-        }
-
-    serialized_note = {
-        "note_id": note.note_id,
-        "title": note.title,
-        "content": note.content,
-        "is_anonymous": note.is_anonymous,
-        "is_owner": optional_user_id() == note.user_id,
-        "user_info": user_info,  # lo agregamos al resultado serializado
-        "tags": [{"tag_id": tag.tag_id, "name": tag.name} for tag in note.tags]
-    }
+    # Mismo formato que el feed (serialize): votos, fecha, etiquetas con color
+    # y autor solo si no es anónima. Antes este endpoint armaba su propio
+    # diccionario sin los contadores de votos, y el detalle mostraba 0 likes.
+    # Con token añadimos is_owner (si es tuya) y my_vote (lo que votaste).
+    user_id = optional_user_id()
+    if user_id is not None:
+        serialized_note = with_my_votes([note], user_id)[0]
+    else:
+        serialized_note = {**note.serialize(), "is_owner": False}
 
     return jsonify(serialized_note), 200
 

@@ -108,10 +108,9 @@ const NoteDetail = () => {
         const data = await response.json();
         setNote(data);
         
-        // Obtener voto del usuario para la nota
+        // La API ya trae tu voto (my_vote) cuando mandas el token.
         if (token) {
-          const userVote = await getUserVoteForNote(id);
-          setUserVotes(prev => ({...prev, [id]: userVote}));
+          setUserVotes(prev => ({...prev, [id]: data.my_vote || 0}));
         }
       } else {
         console.error("Error al obtener la nota.");
@@ -120,29 +119,6 @@ const NoteDetail = () => {
     } catch (error) {
       console.error("Error en la conexión:", error);
       setNote(null);
-    }
-  };
-
-  // Función para obtener el voto del usuario para una nota
-  const getUserVoteForNote = async (noteId) => {
-    const token = localStorage.getItem("token");
-    if (!token) return 0;
-    
-    try {
-      const response = await fetch(`${API_URL}/api/votes/my-vote?note_id=${noteId}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        return data.vote_type;
-      }
-      return 0;
-    } catch (error) {
-      console.error("Error obteniendo voto:", error);
-      return 0;
     }
   };
 
