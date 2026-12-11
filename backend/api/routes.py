@@ -235,8 +235,12 @@ def get_tags():
 def get_notes():
     try:
         all_notes = Notes.query.all()
-        serialized_notes = [note.serialize() for note in all_notes]
-        return jsonify(serialized_notes), 200
+        # Con sesión iniciada, cada nota trae también tu voto ("my_vote").
+        # Antes el front hacía una petición /votes/my-vote por cada nota.
+        user_id = optional_user_id()
+        if user_id is not None:
+            return jsonify(with_my_votes(all_notes, user_id)), 200
+        return jsonify([note.serialize() for note in all_notes]), 200
 
     except Exception:
         return server_error()
@@ -467,24 +471,32 @@ def get_profile():
 # MAIN NUEVO ENDPOINT: Obtener notas del usuario actual
 
 
+def with_my_votes(notes, user_id):
+    """Serializa las notas y añade "my_vote" (1, -1 o 0): lo que votó este usuario.
+
+    Una sola consulta para todas las notas, en vez de que el front pida
+    /votes/my-vote nota por nota. Así la tarjeta sale ya marcada si votaste.
+    """
+    ids = [n.note_id for n in notes]
+    mine = {}
+    if ids:
+        rows = Votes.query.filter(Votes.user_id == int(user_id),
+                                  Votes.note_id.in_(ids)).all()
+        mine = {v.note_id: v.vote_type for v in rows}
+    return [{**n.serialize(), "my_vote": mine.get(n.note_id, 0)} for n in notes]
+
+
 @api.route('/profile/notes', methods=['GET'])
 @jwt_required()
 def get_user_notes():
     try:
         current_user_id = get_jwt_identity()
-        user_notes = Notes.query.filter_by(user_id=current_user_id).all()
-
-        serialized_notes = []
-        for note in user_notes:
-            serialized_notes.append({
-                "note_id": note.note_id,
-                "title": note.title,
-                "content": note.content,
-                "created_at": note.created_at.isoformat() if note.created_at else None,
-                "tags": [tag.name for tag in note.tags]
-            })
-
-        return jsonify(serialized_notes), 200
+        # Más recientes primero. Usamos el mismo serialize() que el feed para
+        # que el front pinte estas notas con la misma tarjeta (etiquetas con
+        # color, votos, comentarios y si es anónima).
+        user_notes = (Notes.query.filter_by(user_id=current_user_id)
+                      .order_by(Notes.created_at.desc()).all())
+        return jsonify(with_my_votes(user_notes, current_user_id)), 200
 
     except Exception:
         return server_error()
@@ -681,9 +693,13 @@ def create_vote():
         ).first()
 
     if existing_vote:
-        # Si el voto es del mismo tipo, no permitimos votar de nuevo
+        # Pulsar otra vez el mismo voto lo quita (como en cualquier red
+        # social). Antes devolvía 400 "Ya has votado", pero el front ya lo
+        # trataba como "quitar voto" y salía un error.
         if existing_vote.vote_type == vote_type:
-            return jsonify({"msg": "Ya has votado de esta forma"}), 400
+            db.session.delete(existing_vote)
+            db.session.commit()
+            return jsonify({"msg": "Voto eliminado", "action": "removed"}), 200
         else:
             # Si es diferente tipo, lo actualizamos
             existing_vote.vote_type = vote_type
@@ -809,13 +825,8 @@ def get_favorites():
     current_user_id = get_jwt_identity()
     favorites = UserNoteFavorites.query.filter_by(user_id=current_user_id).all()
 
-    notes = []
-    for fav in favorites:
-        note = Notes.query.get(fav.note_id)
-        if note:
-            notes.append(note.serialize())
-
-    return jsonify(notes), 200
+    notes = [Notes.query.get(fav.note_id) for fav in favorites]
+    return jsonify(with_my_votes([n for n in notes if n], current_user_id)), 200
 
 
     #------------------ api de google

@@ -130,8 +130,10 @@
   }
 
   /* En modo noche, el fondo de toda la página (también debajo del footer)
-     es azul noche. Va en "components", que gana a la capa de Bootstrap. */
+     es azul noche. Va en "components", que gana a la capa de Bootstrap.
+     Ojo: con el prefijo "tw", Tailwind también prefija sus variables
+     (--tw-color-…), por eso no vale var(--color-night-950). */
   html.dark body {
-    background-color: var(--color-night-950);
+    background-color: var(--tw-color-night-950);
   }
 }

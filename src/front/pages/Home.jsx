@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
@@ -6,6 +6,9 @@ import { FiAlertCircle, FiArrowUp, FiInbox, FiRefreshCw, FiSearch } from "react-
 import { useNewNotes } from "../hooks/useNewNotes";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
+import { NOTE_CREATED_EVENT } from "../components/NewNote";
+import { toast } from "../ui/toast";
+import { applyVote, postVote } from "../lib/vote";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -34,14 +37,19 @@ export const Home = () => {
 
   const handleTokenExpired = () => {
     localStorage.removeItem("token");
-    alert("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
+    toast.error("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
     navigate("/login");
   };
 
   const fetchNotes = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`${backendUrl}/api/notes`);
+      // Con token, la API añade a cada nota tu voto (my_vote) en la misma
+      // respuesta. Antes se hacía una petición extra por cada nota.
+      const token = localStorage.getItem("token");
+      const response = await fetch(`${backendUrl}/api/notes`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
 
       if (!response.ok) {
         throw new Error(`Error ${response.status}: ${response.statusText}`);
@@ -49,26 +57,7 @@ export const Home = () => {
 
       const data = await response.json();
       setNotes(data);
-
-      const token = localStorage.getItem("token");
-      if (token) {
-        try {
-          const votePromises = data.map((note) =>
-            getUserVoteForNote(note.note_id || note.id)
-          );
-
-          const votes = await Promise.all(votePromises);
-          const votesMap = {};
-          data.forEach((note, index) => {
-            votesMap[note.note_id || note.id] = votes[index];
-          });
-
-          setUserVotes(votesMap);
-        } catch (voteError) {
-          console.error("Error obteniendo votos:", voteError);
-          setUserVotes({});
-        }
-      }
+      setUserVotes(Object.fromEntries(data.map((note) => [note.note_id || note.id, note.my_vote || 0])));
     } catch (err) {
       console.error("Error fetching notes:", err);
       setError(err.message);
@@ -77,122 +66,39 @@ export const Home = () => {
     }
   };
 
-  const getUserVoteForNote = async (noteId) => {
-    const token = localStorage.getItem("token");
-    if (!token) return 0;
-
-    try {
-      const response = await fetch(
-        `${backendUrl}/api/votes/my-vote?note_id=${noteId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (response.status === 401) {
-        handleTokenExpired();
-        return 0;
-      }
-
-      if (response.ok) {
-        const data = await response.json();
-        return data.vote_type;
-      }
-      return 0;
-    } catch (error) {
-      console.error("Error obteniendo voto:", error);
-      return 0;
-    }
-  };
-
+  // Voto optimista: el contador y el color cambian al instante y la petición
+  // va detrás. Si la API falla, se deshace. Así no se nota si el servidor
+  // tarda (por ejemplo, cuando Vercel tiene que arrancar la función).
   const handleVote = async (noteId, voteType) => {
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para votar");
+      toast.info("Debes iniciar sesión para votar");
       navigate("/login");
       return;
     }
 
-    try {
-      const response = await fetch(`${backendUrl}/api/vote`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          note_id: noteId,
-          vote_type: voteType,
-        }),
-      });
+    const prevVote = userVotes[noteId] || 0;
+    const update = (vote) => {
+      setUserVotes((prev) => ({ ...prev, [noteId]: vote.my_vote }));
+      setNotes((prevNotes) =>
+        prevNotes.map((note) =>
+          (note.note_id || note.id) === noteId ? { ...note, ...vote } : note
+        )
+      );
+    };
+    const current = notes.find((n) => (n.note_id || n.id) === noteId) || {};
+    const before = { my_vote: prevVote, positive_votes: current.positive_votes || 0, negative_votes: current.negative_votes || 0 };
+    const after = applyVote(before, voteType);
+    update(after);
 
-      if (response.status === 401) {
-        localStorage.removeItem("token");
-        alert("Tu sesión ha expirado. Por favor inicia sesión nuevamente.");
-        navigate("/login");
-        return;
-      }
-
-      if (response.ok) {
-        setUserVotes((prev) => ({
-          ...prev,
-          [noteId]: prev[noteId] === voteType ? 0 : voteType,
-        }));
-
-        setNotes((prevNotes) =>
-          prevNotes.map((note) => {
-            if (note.note_id === noteId || note.id === noteId) {
-              const currentPositive = note.positive_votes || 0;
-              const currentNegative = note.negative_votes || 0;
-              const currentUserVote = userVotes[noteId] || 0;
-
-              if (currentUserVote === voteType) {
-                return {
-                  ...note,
-                  positive_votes:
-                    voteType === 1
-                      ? Math.max(0, currentPositive - 1)
-                      : currentPositive,
-                  negative_votes:
-                    voteType === -1
-                      ? Math.max(0, currentNegative - 1)
-                      : currentNegative,
-                };
-              } else if (currentUserVote === -voteType) {
-                return {
-                  ...note,
-                  positive_votes:
-                    voteType === 1
-                      ? currentPositive + 1
-                      : Math.max(0, currentPositive - 1),
-                  negative_votes:
-                    voteType === -1
-                      ? currentNegative + 1
-                      : Math.max(0, currentNegative - 1),
-                };
-              } else {
-                return {
-                  ...note,
-                  positive_votes:
-                    voteType === 1 ? currentPositive + 1 : currentPositive,
-                  negative_votes:
-                    voteType === -1 ? currentNegative + 1 : currentNegative,
-                };
-              }
-            }
-            return note;
-          })
-        );
-      } else {
-        const errorData = await response.json();
-        alert(`Error al votar: ${errorData.msg}`);
-      }
-    } catch (error) {
-      console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado al votar");
+    const result = await postVote({ noteId, voteType });
+    if (result.ok) return;
+    update(before); // deshacer
+    if (result.needsLogin) {
+      handleTokenExpired();
+      return;
     }
+    toast.error(result.msg || "No se pudo registrar el voto.");
   };
 
   const isNoteFavorited = (noteId) => {
@@ -202,7 +108,7 @@ export const Home = () => {
   const toggleFavorite = async (note) => {
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para gestionar favoritos");
+      toast.info("Debes iniciar sesión para gestionar favoritos");
       navigate("/login");
       return;
     }
@@ -245,6 +151,15 @@ export const Home = () => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
   };
+
+  // Al publicar una nota desde el modal, la mostramos al momento como burbuja.
+  const showNewNotesRef = useRef(showNewNotes);
+  showNewNotesRef.current = showNewNotes;
+  useEffect(() => {
+    const onCreated = () => showNewNotesRef.current();
+    window.addEventListener(NOTE_CREATED_EVENT, onCreated);
+    return () => window.removeEventListener(NOTE_CREATED_EVENT, onCreated);
+  }, []);
 
   // En el móvil: arrastrar hacia abajo estando arriba del todo = actualizar.
   const pull = usePullToRefresh(showNewNotes, !loading && !error);

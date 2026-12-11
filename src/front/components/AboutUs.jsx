@@ -1,62 +1,89 @@
 import React from "react";
-import "../styles/aboutus.css";
+import PropTypes from "prop-types";
+import { motion } from "motion/react";
+import { getNotePalette } from "../lib/notePalette";
+import { headingClass, pageClass } from "../ui/styles";
 
-const AboutUs = () => {
+const values = [
+  ["Colaboración", "Creemos en la fuerza de las ideas compartidas."],
+  ["Respeto", "Fomentamos un espacio inclusivo y libre de juicios."],
+  ["Accesibilidad", "Queremos que cualquier persona pueda participar sin barreras."],
+  ["Innovación", "Buscamos mejorar constantemente la experiencia del usuario."],
+  ["Comunidad", "Promovemos la ayuda mutua y el aprendizaje colectivo."],
+];
+
+// Un post-it que aparece al hacer scroll (whileInView). Con "reducir
+// movimiento" activado, MotionConfig del Layout quita el desplazamiento.
+const Sticky = ({ tag, tilt = 0, title, children }) => {
+  const palette = getNotePalette([tag]);
   return (
-    <div className="aboutus-container">
-      <div className="overlay">
-        <h1 className="title">Sobre Nosotros</h1>
-
-        <section className="section">
-          <h3>¿Qué es NOTED?</h3>
-          <p><strong>NOTED</strong> es un espacio digital creado para que las personas compartan,
-          descubran y discutan ideas de forma sencilla. Nuestra plataforma
-          permite publicar notas anónimas o desde un perfil personal, fomentando
-          el diálogo abierto, la colaboración y la construcción de comunidad.
-        </p>
-        <p>
-          En su esencia, NOTED nace como un lugar donde la escritura y el
-          compartir experiencias funcionan también como un acto terapéutico.
-          Entendemos que en la dinámica actual muchas veces resulta difícil
-          hablar de lo que nos pasa con alguien cercano o incluso acudir a un
-          profesional. Por eso, buscamos brindar un espacio seguro donde
-          expresar pensamientos y emociones sea un primer paso para sentirse
-          acompañado y escuchado.
-        </p>
-
-        </section>
-
-        <section className="section">
-          <h3>Misión</h3>
-          <p>
-            Brindar un entorno seguro y accesible donde cualquier persona pueda expresar 
-            sus ideas, recibir apoyo y colaborar con otros, utilizando la escritura como 
-            herramienta de conexión y crecimiento personal.
-          </p>
-        </section>
-
-        <section className="section">
-          <h3>Visión</h3>
-          <p>
-            Convertirnos en la plataforma líder para el intercambio de ideas y notas en 
-            Latinoamérica, donde la comunidad encuentre un espacio confiable para aprender, 
-            compartir y acompañarse mutuamente.
-          </p>
-        </section>
-
-        <section className="section">
-          <h3>Valores</h3>
-          <ul className="values-list">
-            <li><strong>Colaboración:</strong> Creemos en la fuerza de las ideas compartidas.</li>
-            <li><strong>Respeto:</strong> Fomentamos un espacio inclusivo y libre de juicios.</li>
-            <li><strong>Accesibilidad:</strong> Queremos que cualquier persona pueda participar sin barreras.</li>
-            <li><strong>Innovación:</strong> Buscamos mejorar constantemente la experiencia del usuario.</li>
-            <li><strong>Comunidad:</strong> Promovemos la ayuda mutua y el aprendizaje colectivo.</li>
-          </ul>
-        </section>
-      </div>
-    </div>
+    <motion.section
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0, rotate: tilt }}
+      viewport={{ once: true, amount: 0.3 }}
+      transition={{ type: "spring", stiffness: 220, damping: 24 }}
+      className={`tw:rounded-note tw:p-6 tw:shadow-md tw:sm:p-8 tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
+    >
+      <h2 className="tw:m-0 tw:mb-3 tw:font-display tw:text-2xl tw:font-bold">{title}</h2>
+      {children}
+    </motion.section>
   );
 };
+
+Sticky.propTypes = {
+  tag: PropTypes.string.isRequired,
+  tilt: PropTypes.number,
+  title: PropTypes.string.isRequired,
+  children: PropTypes.node,
+};
+
+const AboutUs = () => (
+  <main className={pageClass}>
+    <div className="tw:mx-auto tw:max-w-3xl tw:px-4 tw:py-10">
+      <h1 className={`${headingClass} tw:text-3xl tw:sm:text-4xl`}>Sobre nosotros</h1>
+
+      <div className="tw:mt-8 tw:flex tw:flex-col tw:gap-8">
+        <Sticky tag="culinario" tilt={-0.6} title="¿Qué es Noted?">
+          <p className="tw:m-0 tw:leading-relaxed">
+            <strong>Noted</strong> es un espacio digital para compartir, descubrir y discutir ideas de forma
+            sencilla. Puedes publicar notas anónimas o desde tu perfil, y así fomentar el diálogo abierto, la
+            colaboración y la comunidad.
+          </p>
+          <p className="tw:mt-3 tw:mb-0 tw:leading-relaxed">
+            Nace como un lugar donde escribir y compartir experiencias también funciona como un acto terapéutico.
+            A veces cuesta hablar de lo que nos pasa con alguien cercano o acudir a un profesional; por eso
+            queremos un espacio seguro donde expresar lo que sientes sea un primer paso para sentirte acompañado
+            y escuchado.
+          </p>
+        </Sticky>
+
+        <div className="tw:grid tw:gap-8 tw:sm:grid-cols-2">
+          <Sticky tag="deportes" tilt={0.8} title="Misión">
+            <p className="tw:m-0 tw:leading-relaxed">
+              Brindar un entorno seguro y accesible donde cualquier persona pueda expresar sus ideas, recibir
+              apoyo y colaborar con otros, usando la escritura como herramienta de conexión y crecimiento personal.
+            </p>
+          </Sticky>
+          <Sticky tag="relaciones amorosas" tilt={-0.8} title="Visión">
+            <p className="tw:m-0 tw:leading-relaxed">
+              Ser la plataforma de referencia para intercambiar ideas y notas en Latinoamérica: un espacio
+              confiable para aprender, compartir y acompañarse.
+            </p>
+          </Sticky>
+        </div>
+
+        <Sticky tag="salud mental" tilt={0.4} title="Valores">
+          <ul className="tw:m-0 tw:flex tw:list-none tw:flex-col tw:gap-2 tw:p-0">
+            {values.map(([name, text]) => (
+              <li key={name} className="tw:leading-relaxed">
+                <strong>{name}:</strong> {text}
+              </li>
+            ))}
+          </ul>
+        </Sticky>
+      </div>
+    </div>
+  </main>
+);
 
 export default AboutUs;

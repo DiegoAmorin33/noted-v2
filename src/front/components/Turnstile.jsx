@@ -79,7 +79,7 @@ export const Turnstile = ({ onToken, onError, resetKey = 0 }) => {
   }, [resetKey]);
 
   if (!TURNSTILE_SITE_KEY) return null;
-  return <div ref={container} className="mb-3 d-flex justify-content-center" />;
+  return <div ref={container} className="tw:mb-4 tw:flex tw:justify-center" />;
 };
 
 Turnstile.propTypes = {

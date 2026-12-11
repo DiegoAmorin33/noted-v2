@@ -1,27 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import useGlobalReducer from '../hooks/useGlobalReducer';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
-import { GoogleLogin } from '@react-oauth/google';
-import '../styles/auth.css';
-import Turnstile, { TURNSTILE_SITE_KEY } from '../components/Turnstile';
+import useGlobalReducer from "../hooks/useGlobalReducer";
+import { AuthCard, GoogleSection } from "../components/AuthCard";
+import Turnstile, { TURNSTILE_SITE_KEY } from "../components/Turnstile";
+import { Field, Notice } from "../ui/Field";
+import { btnPrimary, textLink } from "../ui/styles";
+import { toast } from "../ui/toast";
 
 const RegisterForm = () => {
   const { actions } = useGlobalReducer();
   const navigate = useNavigate();
 
-  const [user, setUser] = useState({
-    first_name: "",
-    last_name: "",
-    username: "",
-    email: "",
-    password: ""
-  });
+  const [user, setUser] = useState({ first_name: "", last_name: "", username: "", email: "", password: "" });
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [sending, setSending] = useState(false);
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaReset, setCaptchaReset] = useState(0);
 
@@ -46,98 +39,70 @@ const RegisterForm = () => {
       return;
     }
 
+    setSending(true);
     try {
       const signupSuccess = await actions.signup({ ...user, captcha_token: captchaToken });
       if (signupSuccess) {
         const token = localStorage.getItem("token");
         await actions.getUser(token);
-        alert("¡Usuario creado e inicio de sesión exitoso!");
+        toast.success("¡Cuenta creada! Bienvenido a Noted");
         navigate("/profile");
       }
     } catch (err) {
       setError(err.message);
       // El token del captcha ya se ha gastado: pedimos uno nuevo.
       setCaptchaReset((n) => n + 1);
+    } finally {
+      setSending(false);
     }
   };
 
   const handleGoogleLogin = async (credentialResponse) => {
     try {
-      const googleToken = credentialResponse.credential;
-      const success = await actions.loginWithGoogle(googleToken);
+      const success = await actions.loginWithGoogle(credentialResponse.credential);
       if (success) {
-        alert("¡Registro con Google exitoso!");
+        toast.success("Cuenta creada con Google");
         navigate("/profile");
       } else {
         setError("Error iniciando sesión con Google");
       }
     } catch (err) {
-      console.error(err);
       setError(err.message);
     }
   };
 
   return (
-    <div className="container-fluid auth-wrapper">
-      <div className="auth-card p-4 p-sm-5">
-        <h5 className="auth-title mb-1">Crea tu cuenta</h5>
-        <p className="auth-subtle text-center mb-4">Regístrate para continuar</p>
+    <AuthCard
+      title="Crea tu cuenta"
+      subtitle="Comparte tus notas con la comunidad"
+      footer={
+        <>
+          ¿Ya tienes una cuenta?{" "}
+          <Link to="/login" className={textLink}>
+            Inicia sesión aquí
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleUserSubmit} noValidate>
+        {error && <Notice>{error}</Notice>}
+        <div className="tw:grid tw:grid-cols-1 tw:gap-x-3 tw:sm:grid-cols-2">
+          <Field label="Nombre" name="first_name" autoComplete="given-name" maxLength={100} value={user.first_name} onChange={handleChange} required />
+          <Field label="Apellido" name="last_name" autoComplete="family-name" maxLength={100} value={user.last_name} onChange={handleChange} required />
+        </div>
+        <Field label="Nombre de usuario" name="username" autoComplete="username" maxLength={50} value={user.username} onChange={handleChange} required />
+        <Field label="Correo electrónico" name="email" type="email" autoComplete="email" maxLength={120} value={user.email} onChange={handleChange} required />
+        <Field label="Contraseña" name="password" type="password" autoComplete="new-password" maxLength={128} hint="Mínimo 8 caracteres" value={user.password} onChange={handleChange} required />
+        <Field label="Confirmar contraseña" type="password" autoComplete="new-password" maxLength={128} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
 
-        <form onSubmit={handleUserSubmit}>
-          {error && <div className="alert alert-danger">{error}</div>}
+        <Turnstile onToken={setCaptchaToken} onError={setError} resetKey={captchaReset} />
 
-          <div className="form-floating mb-3">
-            <input onChange={handleChange} name="first_name" type="text" className="form-control auth-input" placeholder="Nombre" required />
-            <label>Nombre</label>
-          </div>
-          <div className="form-floating mb-3">
-            <input onChange={handleChange} name="last_name" type="text" className="form-control auth-input" placeholder="Apellido" required />
-            <label>Apellido</label>
-          </div>
-          <div className="form-floating mb-3">
-            <input onChange={handleChange} name="username" type="text" className="form-control auth-input" placeholder="Nombre de usuario" required />
-            <label>Nombre de Usuario</label>
-          </div>
-          <div className="form-floating mb-3">
-            <input onChange={handleChange} name="email" type="email" className="form-control auth-input" placeholder="Correo electrónico" required />
-            <label>Correo electrónico</label>
-          </div>
-
-          <div className="form-floating mb-3 position-relative">
-            <input onChange={handleChange} name="password" type={showPassword ? "text" : "password"} className="form-control auth-input" placeholder="Contraseña" required />
-            <label>Contraseña</label>
-            <span className="auth-toggle-visibility text-secondary" onClick={() => setShowPassword(!showPassword)}>
-              <FontAwesomeIcon icon={showPassword ? faEye : faEyeSlash} />
-            </span>
-          </div>
-
-          <div className="form-floating mb-3 position-relative">
-            <input onChange={(e) => setConfirmPassword(e.target.value)} name="confirmPassword" type={showConfirmPassword ? "text" : "password"} className="form-control auth-input" placeholder="Confirmar Contraseña" required />
-            <label>Confirmar Contraseña</label>
-            <span className="auth-toggle-visibility text-secondary" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
-              <FontAwesomeIcon icon={showConfirmPassword ? faEye : faEyeSlash} />
-            </span>
-          </div>
-
-          <Turnstile onToken={setCaptchaToken} onError={setError} resetKey={captchaReset} />
-
-          <button className="btn btn-lg auth-primary-btn mt-2" type="submit">Registrarme</button>
-
-          <div className="auth-divider"><span>o continúa con</span></div>
-
-          <div className="auth-google">
-            <GoogleLogin
-              onSuccess={handleGoogleLogin}
-              onError={() => setError("Error iniciando sesión con Google")}
-            />
-          </div>
-
-          <p className="auth-footer mt-4">
-            ¿Ya tienes una cuenta? <Link to="/login">Inicia sesión aquí</Link>
-          </p>
-        </form>
-      </div>
-    </div>
+        <button type="submit" className={`${btnPrimary} tw:mt-2 tw:w-full`} disabled={sending}>
+          {sending ? "Creando cuenta…" : "Registrarme"}
+        </button>
+      </form>
+      <GoogleSection onSuccess={handleGoogleLogin} onError={() => setError("Error iniciando sesión con Google")} text="signup_with" />
+    </AuthCard>
   );
 };
 
