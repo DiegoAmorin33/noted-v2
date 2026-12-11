@@ -7,6 +7,7 @@ import { BACKEND_URL } from "../config";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { toast } from "../ui/toast";
+import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
 import {
   btnGhost, btnPrimary, cardClass, focusRing, headingClass, iconBtn, labelClass, pageClass, textLink, textareaClass,
@@ -193,47 +194,27 @@ const NoteDetail = () => {
     }
   };
 
-  // Función para manejar el voto
+  // Voto optimista: se pinta al instante y la petición va detrás. Si la API
+  // falla, recargamos los datos reales. Pulsar el mismo voto lo quita.
   const handleVote = async (elementId, voteType, isNote = true) => {
-    const token = localStorage.getItem("token");
-    if (!token) {
+    if (!localStorage.getItem("token")) {
       toast.info("Inicia sesión para votar.");
       return;
     }
-    
-    try {
-      const response = await fetch(`${API_URL}/api/vote`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          [isNote ? 'note_id' : 'comment_id']: elementId,
-          vote_type: voteType
-        })
+    const prevVote = userVotes[elementId] || 0;
+    setUserVotes((prev) => ({ ...prev, [elementId]: prevVote === voteType ? 0 : voteType }));
+    if (isNote) {
+      setNote((prev) => {
+        const updated = applyVote({ ...prev, my_vote: prevVote }, voteType);
+        return { ...prev, positive_votes: updated.positive_votes, negative_votes: updated.negative_votes };
       });
-      
-      if (response.ok) {
-        // Actualizar el estado local del voto
-        setUserVotes(prev => ({
-          ...prev,
-          [elementId]: userVotes[elementId] === voteType ? 0 : voteType
-        }));
-        
-        // Recargar la nota y comentarios para actualizar los contadores
-        if (isNote) {
-          fetchNote();
-        } else {
-          fetchComments();
-        }
-      } else {
-        const errorData = await response.json();
-        toast.error(errorData.msg || "No se pudo registrar el voto.");
-      }
-    } catch (error) {
-      console.error("Error en la conexión:", error);
-      toast.error("No se pudo conectar. Inténtalo de nuevo.");
+    }
+
+    const result = await postVote(isNote ? { noteId: Number(elementId), voteType } : { commentId: elementId, voteType });
+    if (!result.ok) {
+      toast.error(result.msg || "No se pudo registrar el voto.");
+      setUserVotes((prev) => ({ ...prev, [elementId]: prevVote }));
+      if (isNote) fetchNote();
     }
   };
 

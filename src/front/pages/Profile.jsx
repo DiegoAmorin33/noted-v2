@@ -6,7 +6,7 @@ import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { NoteCard } from "../components/NoteCard";
 import { openNewNote, NOTE_CREATED_EVENT } from "../components/NewNote";
-import { postVote } from "../lib/vote";
+import { applyVote, postVote } from "../lib/vote";
 import { toast } from "../ui/toast";
 import ConfirmButton from "../ui/ConfirmButton";
 import {
@@ -39,7 +39,6 @@ const Profile = () => {
   const [editingBio, setEditingBio] = useState(false);
   const [savingBio, setSavingBio] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [userVotes, setUserVotes] = useState({});
   const fileRef = useRef(null);
 
   // Si el token caducó (401/422), lo borramos y mandamos al login.
@@ -171,14 +170,15 @@ const Profile = () => {
   };
 
   // ---------- Votos y favoritos en "Mis notas" ----------
+  // Optimista: el contador cambia en cuanto pulsas y la petición va detrás.
+  // Si la API falla, recargamos las notas para volver a los datos reales.
   const handleVote = async (noteId, voteType) => {
+    setNotes((prev) => prev.map((n) => (n.note_id === noteId ? applyVote(n, voteType) : n)));
     const result = await postVote({ noteId, voteType });
     if (!result.ok) {
       toast.error(result.msg || "No se pudo registrar el voto.");
-      return;
+      fetchNotes().catch(() => {});
     }
-    setUserVotes((prev) => ({ ...prev, [noteId]: prev[noteId] === voteType ? 0 : voteType }));
-    fetchNotes().catch(() => {});
   };
 
   const favorites = Array.isArray(store.favorites) ? store.favorites : [];
@@ -344,7 +344,7 @@ const Profile = () => {
                     key={note.note_id}
                     note={note}
                     index={index}
-                    userVote={userVotes[note.note_id] || 0}
+                    userVote={note.my_vote || 0}
                     isFavorite={isFavorite(note.note_id)}
                     onVote={handleVote}
                     onToggleFavorite={toggleFavorite}

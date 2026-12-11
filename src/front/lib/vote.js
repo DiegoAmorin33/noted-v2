@@ -18,3 +18,18 @@ export const postVote = async ({ noteId, commentId, voteType }) => {
     return { ok: false, msg: "No se pudo conectar. Inténtalo de nuevo." };
   }
 };
+
+// Calcula al instante cómo queda una nota tras pulsar un voto, sin esperar a
+// la API ("actualización optimista"). Si la API falla, la página vuelve a la
+// nota anterior. Pulsar el mismo voto otra vez lo quita.
+export const applyVote = (note, voteType) => {
+  const prev = note.my_vote || 0;
+  const next = prev === voteType ? 0 : voteType;
+  let positive = note.positive_votes || 0;
+  let negative = note.negative_votes || 0;
+  if (prev === 1) positive -= 1;
+  if (prev === -1) negative -= 1;
+  if (next === 1) positive += 1;
+  if (next === -1) negative += 1;
+  return { ...note, my_vote: next, positive_votes: Math.max(0, positive), negative_votes: Math.max(0, negative) };
+};

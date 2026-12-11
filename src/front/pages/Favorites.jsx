@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { NoteCard } from "../components/NoteCard";
-import { postVote } from "../lib/vote";
+import { applyVote, postVote } from "../lib/vote";
 import { toast } from "../ui/toast";
 import { btnPrimary, headingClass, pageClass } from "../ui/styles";
 
@@ -15,7 +15,6 @@ const Favorites = () => {
   const { store, actions } = useGlobalReducer();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [userVotes, setUserVotes] = useState({});
 
   useEffect(() => {
     if (!localStorage.getItem("token")) {
@@ -37,14 +36,15 @@ const Favorites = () => {
     }
   };
 
+  // Optimista, igual que en el perfil: primero cambia la tarjeta, luego la API.
   const handleVote = async (noteId, voteType) => {
+    const list = Array.isArray(store.favorites) ? store.favorites : [];
+    actions.setFavorites(list.map((n) => ((n.note_id ?? n.id) === noteId ? applyVote(n, voteType) : n)));
     const result = await postVote({ noteId, voteType });
     if (!result.ok) {
       toast.error(result.msg || "No se pudo registrar el voto.");
-      return;
+      actions.getFavorites(); // vuelve a los datos reales
     }
-    setUserVotes((prev) => ({ ...prev, [noteId]: prev[noteId] === voteType ? 0 : voteType }));
-    actions.getFavorites(); // recarga los contadores desde la API
   };
 
   const favorites = Array.isArray(store.favorites) ? store.favorites : [];
@@ -81,7 +81,7 @@ const Favorites = () => {
                     key={id}
                     note={note}
                     index={index}
-                    userVote={userVotes[id] || 0}
+                    userVote={note.my_vote || 0}
                     isFavorite
                     onVote={handleVote}
                     onToggleFavorite={removeFavorite}
