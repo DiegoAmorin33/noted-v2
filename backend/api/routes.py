@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify, url_for, Blueprint, redirect, flash, current_app
 from api.models import db, User, Notes, Tags, Comments, Votes
+from api.usernames import username_error, username_taken, find_user, suggest_username
 from api.utils import generate_sitemap, APIException
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
@@ -372,7 +373,10 @@ def create_user():
     if User.query.filter(func.lower(User.email) == email).first():
         return jsonify({"error": "El correo electrónico ya está en uso"}), 400
 
-    if User.query.filter_by(username=username).first():
+    error = username_error(username)
+    if error:
+        return jsonify({"error": error}), 400
+    if username_taken(username):
         return jsonify({"error": "El nombre de usuario ya está en uso"}), 400
 
     hashed_password = bcrypt.generate_password_hash(password).decode('utf-8')
@@ -528,29 +532,74 @@ def get_note_by_id(note_id):
     if not note:
         return jsonify({"msg": "Nota no encontrada"}), 404
 
-    # Antes se devolvía el usuario aunque la nota fuera anónima, y también
-    # user_id: cualquiera podía saber quién la escribió. Ahora el autor solo
-    # sale si la nota no es anónima, y en vez del id devolvemos "is_owner",
-    # que solo es true para quien la escribió (si manda su token).
-    user_info = None
-    if not note.is_anonymous and note.user:
-        user_info = {
-            "username": note.user.username,
-        }
-
-    serialized_note = {
-        "note_id": note.note_id,
-        "title": note.title,
-        "content": note.content,
-        "is_anonymous": note.is_anonymous,
-        "is_owner": optional_user_id() == note.user_id,
-        "user_info": user_info,  # lo agregamos al resultado serializado
-        "tags": [{"tag_id": tag.tag_id, "name": tag.name} for tag in note.tags]
-    }
+    # Mismo formato que el feed (serialize): votos, fecha, etiquetas con color
+    # y autor solo si no es anónima. Antes este endpoint armaba su propio
+    # diccionario sin los contadores de votos, y el detalle mostraba 0 likes.
+    # Con token añadimos is_owner (si es tuya) y my_vote (lo que votaste).
+    user_id = optional_user_id()
+    if user_id is not None:
+        serialized_note = with_my_votes([note], user_id)[0]
+    else:
+        serialized_note = {**note.serialize(), "is_owner": False}
 
     return jsonify(serialized_note), 200
 
 # Endpoint para actualizar la bio del usuario
+
+
+@api.route('/profile/username', methods=['PUT'])
+@jwt_required()
+def update_username():
+    """Cambiar tu nombre de usuario (con las mismas reglas que al registrarte)."""
+    user = User.query.get(int(get_jwt_identity()))
+    data = request.get_json(silent=True) or {}
+    username = data.get("username")
+    username = username.strip() if isinstance(username, str) else username
+
+    error = username_error(username)
+    if error:
+        return jsonify({"msg": error}), 400
+    if username_taken(username, exclude_user_id=user.id):
+        return jsonify({"msg": "Ese nombre de usuario ya está en uso"}), 409
+
+    user.username = username
+    try:
+        db.session.commit()
+    except Exception:
+        # Dos personas pidiendo el mismo nombre a la vez: el índice único de
+        # la base de datos frena a la segunda.
+        db.session.rollback()
+        return jsonify({"msg": "Ese nombre de usuario ya está en uso"}), 409
+    return jsonify({"username": user.username}), 200
+
+
+@api.route('/users/<string:username>', methods=['GET'])
+def public_profile(username):
+    """Perfil público: datos para mostrar y SOLO las notas no anónimas.
+
+    El filtro de anónimas se hace aquí, en el servidor: si lo hiciera el front,
+    cualquiera podría leer la respuesta y saber quién escribió una nota
+    anónima. Tampoco se devuelve el email.
+    """
+    user = find_user(username)
+    if user is None:
+        return jsonify({"msg": "Usuario no encontrado"}), 404
+
+    notes = (Notes.query.filter_by(user_id=user.id, is_anonymous=False)
+             .order_by(Notes.created_at.desc()).all())
+    viewer_id = optional_user_id()
+    serialized = (with_my_votes(notes, viewer_id) if viewer_id is not None
+                  else [n.serialize() for n in notes])
+
+    return jsonify({
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "bio": user.bio or "",
+        "profile_picture_url": profile_picture_url(user),
+        "is_me": viewer_id == user.id,
+        "notes": serialized,
+    }), 200
 
 
 @api.route('/profile/bio', methods=['PUT'])
@@ -867,7 +916,8 @@ def google_login():
                 email=email,
                 first_name=first_name,
                 last_name=last_name,
-                username=email.split('@')[0],
+                # Nombre válido y libre: "diego.amorin", "diego.amorin2"...
+                username=suggest_username(f"{first_name} {last_name}", email.split('@')[0]),
                 password_hash="",  # vacío porque no se usa
                 is_active=True
             )

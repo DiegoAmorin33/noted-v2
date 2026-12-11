@@ -1,6 +1,6 @@
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import Integer, String, Boolean, DateTime, Text, ForeignKey, func, Table
+from sqlalchemy import Integer, String, Boolean, DateTime, Text, ForeignKey, func, Table, Index
 import datetime
 
 db = SQLAlchemy()
@@ -44,6 +44,12 @@ class User(db.Model):
             "bio": self.bio,
             # do not serialize the password, its a security breach
         }
+
+
+# Nombre de usuario único sin distinguir mayúsculas ("Diego" = "diego"). Un
+# índice sobre lower(username) lo garantiza la propia base de datos, aunque
+# dos registros lleguen a la vez. Lo crea la migración 7b1e2c4d9f10.
+Index("ix_user_username_lower", func.lower(User.username), unique=True)
 
  # --- TABLA INTERMEDIA PARA NOTES Y TAGS (Muchos a Muchos) ---
 # Esta no es una clase, sino una tabla de asociación.
