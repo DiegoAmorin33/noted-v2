@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { FiChevronDown, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiX } from "react-icons/fi";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { useTheme } from "../hooks/useTheme";
-import NewNote, { NEW_NOTE_MODAL_ID } from "./NewNote";
+import NewNote, { openNewNote } from "./NewNote";
 import logo from "../assets/img/logo3.png";
 import logoWhite from "../assets/img/logo2.png";
 
@@ -51,12 +51,11 @@ const ThemeToggle = () => {
   );
 };
 
-// Botón "Nueva nota": abre el modal de NewNote (aún con Bootstrap).
+// Botón "Nueva nota": abre el modal de NewNote (un <dialog> nativo).
 const NewNoteButton = ({ className = "" }) => (
   <button
     type="button"
-    data-bs-toggle="modal"
-    data-bs-target={`#${NEW_NOTE_MODAL_ID}`}
+    onClick={openNewNote}
     className={`${btnPrimary} ${className}`}
   >
     <FiPlus size={18} aria-hidden="true" />
@@ -273,7 +272,7 @@ export const Navbar = () => {
     {/* Un único modal de "Nueva nota" para toda la página. Va fuera del
         <header>: su desenfoque de fondo (backdrop-blur) haría que el modal,
         que usa position: fixed, se colocara respecto al header y no a la ventana. */}
-    {isLoggedIn && <NewNote showTrigger={false} />}
+    {isLoggedIn && <NewNote />}
     </>
   );
 };

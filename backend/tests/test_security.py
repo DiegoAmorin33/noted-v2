@@ -245,3 +245,54 @@ def test_server_errors_do_not_leak_details(client, user, monkeypatch):
     response = client.get("/api/notes")
     assert response.status_code == 500
     assert b"secreto" not in response.data
+
+
+# ---------- Perfil: "Mis notas" ----------
+
+def test_profile_notes_only_mine_newest_first_with_card_fields(client, user, auth_headers):
+    first = make_note(user, title="Primera")
+    second = make_note(user, anonymous=True, title="Segunda")
+    make_note(other_user(), title="Ajena")
+    # Forzamos el orden por fecha (en SQLite pueden caer en el mismo instante).
+    from datetime import datetime, timedelta
+    first.created_at = datetime(2026, 1, 1)
+    second.created_at = first.created_at + timedelta(hours=1)
+    db.session.commit()
+
+    data = client.get("/api/profile/notes", headers=auth_headers).get_json()
+
+    assert [n["title"] for n in data] == ["Segunda", "Primera"]
+    assert data[0]["is_anonymous"] is True and data[0]["user_info"] is None
+    assert data[1]["tags"][0]["color_hex"] == "#1ea546"
+    assert {"positive_votes", "negative_votes", "comments_count"} <= set(data[1])
+    assert client.get("/api/profile/notes").status_code == 401
+
+
+# ---------- Votos ----------
+
+def test_same_vote_twice_removes_it(client, user, auth_headers):
+    note = make_note(user)
+    body = {"note_id": note.note_id, "vote_type": 1}
+
+    assert client.post("/api/vote", json=body, headers=auth_headers).status_code == 201
+    second = client.post("/api/vote", json=body, headers=auth_headers)
+
+    assert second.status_code == 200 and second.get_json()["action"] == "removed"
+    assert Votes.query.filter_by(note_id=note.note_id).count() == 0
+
+
+def test_lists_include_my_vote_only_with_token(client, user, auth_headers):
+    voted = make_note(user, title="Votada")
+    make_note(user, title="Sin voto")
+    db.session.add(Votes(user_id=user.id, note_id=voted.note_id, vote_type=-1))
+    db.session.add(UserNoteFavorites(user_id=user.id, note_id=voted.note_id))
+    db.session.commit()
+
+    feed = {n["title"]: n for n in client.get("/api/notes", headers=auth_headers).get_json()}
+    assert feed["Votada"]["my_vote"] == -1 and feed["Sin voto"]["my_vote"] == 0
+    assert "my_vote" not in client.get("/api/notes").get_json()[0]
+
+    mine = {n["title"]: n["my_vote"] for n in client.get("/api/profile/notes", headers=auth_headers).get_json()}
+    assert mine == {"Votada": -1, "Sin voto": 0}
+    favs = client.get("/api/favorites", headers=auth_headers).get_json()
+    assert [f["my_vote"] for f in favs] == [-1]

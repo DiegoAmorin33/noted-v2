@@ -1,6 +1,50 @@
 import React, { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import PropTypes from "prop-types";
+import { AnimatePresence, motion } from "motion/react";
+import { FiArrowLeft, FiEdit2, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
 import { BACKEND_URL } from "../config";
+import { getNotePalette, getTagName } from "../lib/notePalette";
+import { formatExact, formatRelative } from "../lib/dates";
+import { toast } from "../ui/toast";
+import { applyVote, postVote } from "../lib/vote";
+import ConfirmButton from "../ui/ConfirmButton";
+import {
+  btnGhost, btnPrimary, cardClass, focusRing, headingClass, iconBtn, labelClass, pageClass, textLink, textareaClass,
+} from "../ui/styles";
+
+const COMMENT_MAX = 1000; // igual que MAX_LEN["comment"] en backend/api/routes.py
+
+// Botón de voto (pulgar arriba/abajo). aria-pressed dice si ya votaste.
+const VoteButton = ({ active, tone, label, count, onClick, children }) => (
+  <motion.button
+    type="button"
+    onClick={onClick}
+    aria-label={label}
+    aria-pressed={active}
+    title={label}
+    whileTap={{ scale: 0.85 }}
+    className={`tw:inline-flex tw:min-h-11 tw:min-w-11 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-full tw:border-0 tw:px-3 tw:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
+      active
+        ? tone === "up"
+          ? "tw:bg-green-700 tw:text-white tw:dark:bg-green-400 tw:dark:text-gray-950"
+          : "tw:bg-red-700 tw:text-white tw:dark:bg-red-400 tw:dark:text-gray-950"
+        : "tw:bg-black/5 tw:text-current tw:hover:bg-black/10 tw:dark:bg-white/10 tw:dark:hover:bg-white/15"
+    }`}
+  >
+    {children}
+    {count !== undefined && <span>{count}</span>}
+  </motion.button>
+);
+
+VoteButton.propTypes = {
+  active: PropTypes.bool,
+  tone: PropTypes.oneOf(["up", "down"]).isRequired,
+  label: PropTypes.string.isRequired,
+  count: PropTypes.number,
+  onClick: PropTypes.func.isRequired,
+  children: PropTypes.node,
+};
 
 const NoteDetail = () => {
   const [commentText, setCommentText] = useState("");
@@ -19,22 +63,6 @@ const NoteDetail = () => {
   const navigate = useNavigate();
 
   const API_URL = BACKEND_URL;
-
-  // Función para obtener el color según el tag
-  const getTagColor = (tagName) => {
-    switch(tagName.toLowerCase()) {
-      case 'deportes':
-        return { backgroundColor: '#1EA546', color: 'white' };
-      case 'culinario':
-        return { backgroundColor: '#309FD8', color: 'white' };
-      case 'salud mental':
-        return { backgroundColor: '#EC6A23', color: 'white' };
-      case 'relaciones amorosas':
-        return { backgroundColor: '#df437e', color: 'white' };
-      default:
-        return { backgroundColor: '#f8f9fa', color: 'black' };
-    }
-  };
 
   // Función para obtener los comentarios 
   const fetchComments = async () => {
@@ -166,47 +194,27 @@ const NoteDetail = () => {
     }
   };
 
-  // Función para manejar el voto
+  // Voto optimista: se pinta al instante y la petición va detrás. Si la API
+  // falla, recargamos los datos reales. Pulsar el mismo voto lo quita.
   const handleVote = async (elementId, voteType, isNote = true) => {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      alert("Debes iniciar sesión para votar");
+    if (!localStorage.getItem("token")) {
+      toast.info("Inicia sesión para votar.");
       return;
     }
-    
-    try {
-      const response = await fetch(`${API_URL}/api/vote`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          [isNote ? 'note_id' : 'comment_id']: elementId,
-          vote_type: voteType
-        })
+    const prevVote = userVotes[elementId] || 0;
+    setUserVotes((prev) => ({ ...prev, [elementId]: prevVote === voteType ? 0 : voteType }));
+    if (isNote) {
+      setNote((prev) => {
+        const updated = applyVote({ ...prev, my_vote: prevVote }, voteType);
+        return { ...prev, positive_votes: updated.positive_votes, negative_votes: updated.negative_votes };
       });
-      
-      if (response.ok) {
-        // Actualizar el estado local del voto
-        setUserVotes(prev => ({
-          ...prev,
-          [elementId]: userVotes[elementId] === voteType ? 0 : voteType
-        }));
-        
-        // Recargar la nota y comentarios para actualizar los contadores
-        if (isNote) {
-          fetchNote();
-        } else {
-          fetchComments();
-        }
-      } else {
-        const errorData = await response.json();
-        alert(`Error al votar: ${errorData.msg}`);
-      }
-    } catch (error) {
-      console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado al votar");
+    }
+
+    const result = await postVote(isNote ? { noteId: Number(elementId), voteType } : { commentId: elementId, voteType });
+    if (!result.ok) {
+      toast.error(result.msg || "No se pudo registrar el voto.");
+      setUserVotes((prev) => ({ ...prev, [elementId]: prevVote }));
+      if (isNote) fetchNote();
     }
   };
 
@@ -234,14 +242,15 @@ const NoteDetail = () => {
   };
 
   // Función para comentar la nota 
-  const handlePostComment = async () => {
+  const handlePostComment = async (e) => {
+    e?.preventDefault();
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para comentar.");
+      toast.info("Inicia sesión para comentar.");
       return;
     }
     if (!commentText.trim()) {
-      alert("El comentario no puede estar vacío.");
+      toast.error("El comentario no puede estar vacío.");
       return;
     }
     try {
@@ -254,48 +263,24 @@ const NoteDetail = () => {
         body: JSON.stringify({ content: commentText })
       });
       if (response.ok) {
-        alert("Comentario publicado exitosamente!");
+        toast.success("Comentario publicado.");
         setCommentText("");
         fetchComments();
       } else {
         const errorData = await response.json();
-        alert(`Error al publicar el comentario: ${errorData.msg}`);
+        toast.error(errorData.msg || "No se pudo publicar el comentario.");
       }
     } catch (error) {
       console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado al publicar el comentario.");
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="d-flex justify-content-center align-items-center" style={{ height: '80vh' }}>
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Cargando...</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (!note) {
-    return (
-      <div className="container mt-4 text-center">
-        <h2>Nota no encontrada</h2>
-        <p>Lo sentimos, la nota que buscas no existe o ha sido eliminada.</p>
-        <button className="btn btn-primary mt-3" onClick={() => navigate("/")}>Volver al inicio</button>
-      </div>
-    );
-  }
-
   // Función para eliminar la nota 
   const deleteNote = async () => {
-    const confirmDelete = window.confirm("¿Estás seguro de que quieres eliminar esta nota?");
-    if (!confirmDelete) {
-      return;
-    }
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para poder eliminar notas.");
+      toast.info("Inicia sesión para eliminar notas.");
       return;
     }
     try {
@@ -307,15 +292,15 @@ const NoteDetail = () => {
       });
 
       if (response.ok) {
-        alert("Nota eliminada exitosamente!");
+        toast.success("Nota eliminada.");
         navigate("/");
       } else {
         const errorData = await response.json();
-        alert(`Error al eliminar la nota: ${errorData.msg}`);
+        toast.error(errorData.msg || "No se pudo eliminar la nota.");
       }
     } catch (error) {
       console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado al eliminar la nota.");
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
     }
   };
 
@@ -336,12 +321,12 @@ const NoteDetail = () => {
   const handleSaveEdit = async (commentId) => {
     const token = localStorage.getItem("token");
     if (!token) {
-      alert("Debes iniciar sesión para editar comentarios.");
+      toast.info("Inicia sesión para editar comentarios.");
       return;
     }
 
     if (!editedContent.trim()) {
-      alert("El comentario no puede estar vacío.");
+      toast.error("El comentario no puede estar vacío.");
       return;
     }
 
@@ -359,14 +344,14 @@ const NoteDetail = () => {
         fetchComments();
         setEditingCommentId(null);
         setEditedContent("");
-        alert("Comentario actualizado exitosamente.");
+        toast.success("Comentario actualizado.");
       } else {
         const errorData = await response.json();
-        alert(`Error al actualizar el comentario: ${errorData.msg || errorData.error}`);
+        toast.error(errorData.msg || errorData.error || "No se pudo actualizar el comentario.");
       }
     } catch (error) {
       console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado.");
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
     }
   };
 
@@ -375,11 +360,9 @@ const NoteDetail = () => {
     const token = localStorage.getItem("token");
 
     if (!token) {
-      alert("Debes iniciar sesión para eliminar comentarios.");
+      toast.info("Inicia sesión para eliminar comentarios.");
       return;
     }
-
-    if (!window.confirm("¿Estás seguro de que quieres eliminar este comentario?")) return;
 
     try {
       const response = await fetch(`${API_URL}/api/comments/${commentId}`, {
@@ -389,16 +372,16 @@ const NoteDetail = () => {
 
       if (response.ok) {
         fetchComments();
-        alert("Comentario eliminado exitosamente.");
+        toast.success("Comentario eliminado.");
       } else if (response.status === 403) {
-        alert("No tienes permisos para eliminar este comentario.");
+        toast.error("No tienes permisos para eliminar este comentario.");
       } else {
         const errorData = await response.json();
-        alert(`Error al eliminar el comentario: ${errorData.msg || errorData.error}`);
+        toast.error(errorData.msg || errorData.error || "No se pudo eliminar el comentario.");
       }
     } catch (error) {
       console.error("Error en la conexión:", error);
-      alert("Ocurrió un error inesperado.");
+      toast.error("No se pudo conectar. Inténtalo de nuevo.");
     }
   };
 
@@ -416,169 +399,223 @@ const NoteDetail = () => {
   };
 
   const currentUserId = getCurrentUserId();
-  const isCommentAuthor = (commentUserId) => currentUserId && commentUserId.toString() === currentUserId;
+  const isCommentAuthor = (commentUserId) => Boolean(currentUserId) && commentUserId != null && commentUserId.toString() === currentUserId;
 
-  // Obtener el tag principal y su color
-  const mainTag = note.tags && note.tags.length > 0 ? 
-    (typeof note.tags[0] === 'object' ? note.tags[0].name : note.tags[0]) : 
-    '';
-  
-  const tagStyle = getTagColor(mainTag);
+  const isLoggedIn = Boolean(localStorage.getItem("token"));
+
+  // Mientras carga: un "esqueleto" con la forma del post-it, en vez de un spinner.
+  if (isLoading) {
+    return (
+      <main className={pageClass} aria-busy="true">
+        <div className="tw:mx-auto tw:max-w-3xl tw:px-4 tw:py-8">
+          <span className="tw:sr-only">Cargando nota…</span>
+          <div className="tw:h-80 tw:rounded-note tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+          <div className="tw:mt-8 tw:h-32 tw:rounded-2xl tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!note) {
+    return (
+      <main className={pageClass}>
+        <div className="tw:mx-auto tw:flex tw:max-w-md tw:flex-col tw:items-center tw:gap-4 tw:px-4 tw:py-20 tw:text-center">
+          <div aria-hidden="true" className="tw:size-24 tw:-rotate-3 tw:rounded-note tw:bg-note-default-paper tw:shadow-md tw:dark:bg-note-default-paper-night" />
+          <h1 className={`${headingClass} tw:text-2xl`}>Nota no encontrada</h1>
+          <p className="tw:m-0 tw:text-gray-600 tw:dark:text-gray-300">
+            La nota que buscas no existe o ha sido eliminada.
+          </p>
+          <Link to="/" className={btnPrimary}>Volver al inicio</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const palette = getNotePalette(note.tags);
 
   return (
-    <div className="row">
-      <div 
-        className="col-6 mt-5 m-auto rounded-strong note-detail-container"
-        style={tagStyle}
-      >
-        <div className="text-end mt-2 me-3">
-          {canDeleteNote && (
-            <button className="btn" onClick={deleteNote}> <i className="fa-solid fa-circle-xmark"></i></button>
-          )}
-        </div>
+    <main className={pageClass}>
+      <div className="tw:mx-auto tw:max-w-3xl tw:px-4 tw:pt-6 tw:pb-16">
+        <button type="button" onClick={() => navigate(-1)} className={`${btnGhost} tw:mb-5 tw:border-0 tw:px-3`}>
+          <FiArrowLeft aria-hidden="true" /> Volver
+        </button>
 
-        <h1 className="ms-5 card-title">{note.title}</h1>
-
-        {/* Renderizado condicional si la nota es anónima o no */}
-        {!note.is_anonymous && note.user_info && (
-          <p className="ms-5">
-            Publicado por: <strong>{note.user_info.username}</strong>
-          </p>
-        )}
-        <p className="m-2">{note.content}</p>
-        
-        {/* Botones de votación para la nota */}
-        <div className="d-flex gap-2 mb-3 ms-2">
-          <button 
-            className={`btn btn-sm ${userVotes[id] === 1 ? 'btn-success' : 'btn-outline-success'}`}
-            onClick={() => handleVote(id, 1, true)}
-            title="Votar positivamente"
-          >
-            <i className="fas fa-thumbs-up"></i>
-            <span className="ms-1">{note.positive_votes || 0}</span>
-          </button>
-          
-          <button 
-            className={`btn btn-sm ${userVotes[id] === -1 ? 'btn-danger' : 'btn-outline-danger'}`}
-            onClick={() => handleVote(id, -1, true)}
-            title="Votar negativamente"
-          >
-            <i className="fas fa-thumbs-down"></i>
-            <span className="ms-1">{note.negative_votes || 0}</span>
-          </button>
-        </div>
-        
-        <div className="d-flex justify-content-end">
-          {note.tags && note.tags.map(tag => {
-            const tagName = typeof tag === 'object' ? tag.name : tag;
-            const buttonStyle = getTagColor(tagName);
-            
-            return (
-              <button 
-                key={tag.tag_id || tag} 
-                type="button" 
-                className="btn m-1"
-                style={buttonStyle}
-              >
-                {tagName}
-              </button>
-            );
-          })}
-        </div>
-        
-        <div className="mb-3">
-          <label htmlFor="exampleFormControlTextarea1" className="form-label">
-            <strong>Agregar un comentario</strong>
-          </label>
-          <textarea
-            className="form-control"
-            id="exampleFormControlTextarea1"
-            rows="3"
-            placeholder="En que estas pensando?"
-            value={commentText}
-            onChange={handleCommentChange}
-          ></textarea>
-          <button onClick={handlePostComment} className="btn btn-primary mt-2">
-            Publicar
-          </button>
-        </div>
-        
-        <div>
-          <p className="text-center"> Comentarios ({comments.length})</p>
-          {comments.map((comment) => (
-            <div key={comment.comment_id} className="card mb-3 comment-card">
-              <div className="card-body">
-                <div className="d-flex justify-content-between align-items-start mb-2">
-                  <h6 className="card-subtitle text-muted ">
-                    {comment.first_name} {comment.last_name} (@{comment.username})
-                  </h6>
-                  
-                  {/* Botones de votación para comentarios */}
-                  <div className="d-flex gap-1 me-2">
-                    <button 
-                      className={`btn btn-sm ${userVotes[comment.comment_id] === 1 ? 'btn-success' : 'btn-outline-success'}`}
-                      onClick={() => handleVote(comment.comment_id, 1, false)}
-                      title="Votar positivamente"
-                    >
-                      <i className="fas fa-thumbs-up"></i>
-                    </button>
-                    
-                    <button 
-                      className={`btn btn-sm ${userVotes[comment.comment_id] === -1 ? 'btn-danger' : 'btn-outline-danger'}`}
-                      onClick={() => handleVote(comment.comment_id, -1, false)}
-                      title="Votar negativamente"
-                    >
-                      <i className="fas fa-thumbs-down"></i>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Botones de editar y eliminar */}
-                {isCommentAuthor(comment.user_id) && (
-                  <div className="btn-group mb-2">
-                    {editingCommentId !== comment.comment_id && (
-                      <>
-                        <button
-                          className="btn btn-sm btn-outline-primary"
-                          onClick={() => handleEditComment(comment.comment_id, comment.content)}
-                        >Editar</button>
-                        <button
-                          className="btn btn-sm btn-outline-danger"
-                          onClick={() => handleDeleteComment(comment.comment_id)}
-                        >Eliminar</button>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {editingCommentId === comment.comment_id ? (
-                  <>
-                    <textarea
-                      className="form-control mb-2"
-                      value={editedContent}
-                      onChange={(e) => setEditedContent(e.target.value)}
-                      rows="3"
-                    />
-                    <div className="d-flex gap-2">
-                      <button className="btn btn-sm btn-success" onClick={() => handleSaveEdit(comment.comment_id)}>Guardar</button>
-                      <button className="btn btn-sm btn-secondary" onClick={handleCancelEdit}>Cancelar</button>
-                    </div>
-                  </>
-                ) : (
-                  <p className="card-text">{comment.content}</p>
-                )}
-
-                <small className="text-muted">
-                  {new Date(comment.created_at).toLocaleString()}
-                  {comment.updated_at && comment.updated_at !== comment.created_at &&
-                    ` · Editado: ${new Date(comment.updated_at).toLocaleString()}`}
-                </small>
-              </div>
+        {/* La nota, como un post-it grande con el color de su etiqueta */}
+        <motion.article
+          initial={{ opacity: 0, y: 12, rotate: -1 }}
+          animate={{ opacity: 1, y: 0, rotate: -0.4 }}
+          transition={{ type: "spring", stiffness: 260, damping: 24 }}
+          className={`tw:rounded-note tw:p-6 tw:shadow-lg tw:sm:p-8 tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
+        >
+          <div className="tw:flex tw:flex-wrap tw:items-start tw:justify-between tw:gap-3">
+            <div className="tw:flex tw:flex-wrap tw:gap-2">
+              {note.tags?.map((tag) => (
+                <span
+                  key={tag.tag_id || getTagName(tag)}
+                  className={`tw:rounded-full tw:px-3 tw:py-1 tw:text-xs tw:font-semibold tw:tracking-wide ${getNotePalette([tag]).chip}`}
+                >
+                  {getTagName(tag)}
+                </span>
+              ))}
             </div>
-          ))}
-        </div>
+            {canDeleteNote && (
+              <ConfirmButton
+                question="¿Eliminar esta nota?"
+                onConfirm={deleteNote}
+                label="Eliminar nota"
+                className={iconBtn}
+              >
+                <FiTrash2 size={20} aria-hidden="true" />
+              </ConfirmButton>
+            )}
+          </div>
+
+          <h1 className="tw:mt-4 tw:mb-2 tw:font-display tw:text-3xl tw:font-bold tw:leading-tight tw:break-words tw:sm:text-4xl">
+            {note.title}
+          </h1>
+          <p className="tw:m-0 tw:text-sm tw:opacity-85" title={formatExact(note.created_at)}>
+            {note.is_anonymous || !note.user_info ? "Anónimo" : `@${note.user_info.username}`}
+            {note.created_at && ` · ${formatRelative(note.created_at)}`}
+          </p>
+
+          <p className="tw:mt-5 tw:mb-0 tw:whitespace-pre-line tw:text-lg tw:leading-relaxed tw:break-words">
+            {note.content}
+          </p>
+
+          <div className="tw:mt-6 tw:flex tw:gap-2">
+            <VoteButton active={userVotes[id] === 1} tone="up" label="Me gusta" count={note.positive_votes || 0} onClick={() => handleVote(id, 1, true)}>
+              <FiThumbsUp aria-hidden="true" />
+            </VoteButton>
+            <VoteButton active={userVotes[id] === -1} tone="down" label="No me gusta" count={note.negative_votes || 0} onClick={() => handleVote(id, -1, true)}>
+              <FiThumbsDown aria-hidden="true" />
+            </VoteButton>
+          </div>
+        </motion.article>
+
+        {/* Comentarios */}
+        <section aria-labelledby="comments-title" className="tw:mt-10">
+          <h2 id="comments-title" className={`${headingClass} tw:mb-4 tw:text-xl`}>
+            Comentarios <span className="tw:font-normal tw:text-gray-500 tw:dark:text-gray-400">({comments.length})</span>
+          </h2>
+
+          {isLoggedIn ? (
+            <form onSubmit={handlePostComment} className={`${cardClass} tw:mb-6 tw:p-4`}>
+              <label htmlFor="new-comment" className={labelClass}>Agregar un comentario</label>
+              <textarea
+                id="new-comment"
+                className={textareaClass}
+                rows={3}
+                maxLength={COMMENT_MAX}
+                placeholder="¿Qué opinas?"
+                value={commentText}
+                onChange={handleCommentChange}
+              />
+              <div className="tw:mt-3 tw:flex tw:items-center tw:justify-between tw:gap-3">
+                <span className="tw:text-xs tw:text-gray-500 tw:dark:text-gray-400" aria-live="polite">
+                  {commentText.length}/{COMMENT_MAX}
+                </span>
+                <button type="submit" className={btnPrimary} disabled={!commentText.trim()}>
+                  Publicar
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className={`${cardClass} tw:mb-6 tw:p-4 tw:text-center tw:text-gray-700 tw:dark:text-gray-300`}>
+              <Link to="/login" className={textLink}>Inicia sesión</Link> para comentar y votar.
+            </p>
+          )}
+
+          {comments.length === 0 && (
+            <p className="tw:py-6 tw:text-center tw:text-gray-500 tw:dark:text-gray-400">
+              Todavía no hay comentarios. ¡Sé el primero!
+            </p>
+          )}
+
+          <ul className="tw:m-0 tw:flex tw:list-none tw:flex-col tw:gap-3 tw:p-0">
+            <AnimatePresence initial={false}>
+              {comments.map((comment) => {
+                const mine = isCommentAuthor(comment.user_id);
+                const editing = editingCommentId === comment.comment_id;
+                return (
+                  <motion.li
+                    key={comment.comment_id}
+                    layout
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, x: 24 }}
+                    className={`${cardClass} tw:p-4`}
+                  >
+                    <div className="tw:flex tw:flex-wrap tw:items-baseline tw:justify-between tw:gap-2">
+                      <p className="tw:m-0 tw:text-sm">
+                        <span className="tw:font-semibold">
+                          {[comment.first_name, comment.last_name].filter(Boolean).join(" ") || comment.username}
+                        </span>{" "}
+                        <span className="tw:text-gray-500 tw:dark:text-gray-400">@{comment.username}</span>
+                      </p>
+                      <span className="tw:text-xs tw:text-gray-500 tw:dark:text-gray-400" title={formatExact(comment.created_at)}>
+                        {formatRelative(comment.created_at)}
+                        {comment.updated_at && comment.updated_at !== comment.created_at && " · editado"}
+                      </span>
+                    </div>
+
+                    {editing ? (
+                      <div className="tw:mt-3">
+                        <label htmlFor={`edit-${comment.comment_id}`} className="tw:sr-only">Editar comentario</label>
+                        <textarea
+                          id={`edit-${comment.comment_id}`}
+                          className={textareaClass}
+                          rows={3}
+                          maxLength={COMMENT_MAX}
+                          value={editedContent}
+                          onChange={(e) => setEditedContent(e.target.value)}
+                          autoFocus
+                        />
+                        <div className="tw:mt-2 tw:flex tw:gap-2">
+                          <button type="button" className={btnPrimary} onClick={() => handleSaveEdit(comment.comment_id)}>Guardar</button>
+                          <button type="button" className={btnGhost} onClick={handleCancelEdit}>Cancelar</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="tw:mt-2 tw:mb-0 tw:whitespace-pre-line tw:leading-relaxed tw:break-words">{comment.content}</p>
+                    )}
+
+                    <div className="tw:mt-2 tw:-ml-2 tw:flex tw:flex-wrap tw:items-center tw:gap-1">
+                      <VoteButton active={userVotes[comment.comment_id] === 1} tone="up" label="Me gusta este comentario" onClick={() => handleVote(comment.comment_id, 1, false)}>
+                        <FiThumbsUp size={15} aria-hidden="true" />
+                      </VoteButton>
+                      <VoteButton active={userVotes[comment.comment_id] === -1} tone="down" label="No me gusta este comentario" onClick={() => handleVote(comment.comment_id, -1, false)}>
+                        <FiThumbsDown size={15} aria-hidden="true" />
+                      </VoteButton>
+                      {mine && !editing && (
+                        <>
+                          <button
+                            type="button"
+                            className={iconBtn}
+                            aria-label="Editar comentario"
+                            title="Editar comentario"
+                            onClick={() => handleEditComment(comment.comment_id, comment.content)}
+                          >
+                            <FiEdit2 size={16} aria-hidden="true" />
+                          </button>
+                          <ConfirmButton
+                            question="¿Eliminar comentario?"
+                            onConfirm={() => handleDeleteComment(comment.comment_id)}
+                            label="Eliminar comentario"
+                            className={iconBtn}
+                          >
+                            <FiTrash2 size={16} aria-hidden="true" />
+                          </ConfirmButton>
+                        </>
+                      )}
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
 

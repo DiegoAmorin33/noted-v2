@@ -152,7 +152,9 @@ class Tags(db.Model):
     def serialize(self):
         return {
             "tag_id": self.tag_id,
-            "name": self.name
+            "name": self.name,
+            # El front usa el color para pintar los post-its de la etiqueta.
+            "color_hex": self.color_hex,
         }
 
 
