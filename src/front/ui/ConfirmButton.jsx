@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 // Sustituye a window.confirm(): el primer clic no borra nada, solo muestra
 // "¿Seguro? Sí / Cancelar" en el mismo sitio. Así la pregunta aparece junto a
 // lo que se va a borrar, con el estilo de la app, y no bloquea la página.
-const ConfirmButton = ({ question, confirmLabel = "Sí, eliminar", onConfirm, className, children, label }) => {
+const ConfirmButton = ({ question, confirmLabel = "Sí, eliminar", cancelLabel = "Cancelar", onConfirm, className, children, label }) => {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const cancelRef = useRef(null);
@@ -36,7 +36,7 @@ const ConfirmButton = ({ question, confirmLabel = "Sí, eliminar", onConfirm, cl
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.95 }}
-          className="tw:inline-flex tw:flex-wrap tw:items-center tw:gap-2 tw:rounded-full tw:bg-red-50 tw:py-1 tw:pl-3 tw:pr-1 tw:text-sm tw:text-red-900 tw:dark:bg-red-950/60 tw:dark:text-red-100"
+          className="tw:inline-flex tw:items-center tw:gap-2 tw:whitespace-nowrap tw:rounded-full tw:bg-red-50 tw:py-1 tw:pl-3 tw:pr-1 tw:text-sm tw:text-red-900 tw:dark:bg-red-950/60 tw:dark:text-red-100"
         >
           <span className="tw:font-semibold">{question}</span>
           <button
@@ -45,7 +45,7 @@ const ConfirmButton = ({ question, confirmLabel = "Sí, eliminar", onConfirm, cl
             disabled={busy}
             className="tw:min-h-9 tw:rounded-full tw:border-0 tw:bg-red-700 tw:px-3 tw:text-sm tw:font-semibold tw:text-white tw:cursor-pointer tw:hover:bg-red-800 tw:disabled:opacity-60 tw:dark:bg-red-500 tw:dark:text-gray-950"
           >
-            {busy ? "Eliminando…" : confirmLabel}
+            {busy ? "…" : confirmLabel}
           </button>
           <button
             ref={cancelRef}
@@ -53,7 +53,7 @@ const ConfirmButton = ({ question, confirmLabel = "Sí, eliminar", onConfirm, cl
             onClick={() => setAsking(false)}
             className="tw:min-h-9 tw:rounded-full tw:border-0 tw:bg-transparent tw:px-3 tw:text-sm tw:font-semibold tw:text-current tw:cursor-pointer tw:hover:bg-black/5 tw:dark:hover:bg-white/10"
           >
-            Cancelar
+            {cancelLabel}
           </button>
         </motion.div>
       ) : (
@@ -78,6 +78,7 @@ const ConfirmButton = ({ question, confirmLabel = "Sí, eliminar", onConfirm, cl
 ConfirmButton.propTypes = {
   question: PropTypes.string.isRequired,
   confirmLabel: PropTypes.string,
+  cancelLabel: PropTypes.string,
   onConfirm: PropTypes.func.isRequired,
   className: PropTypes.string,
   children: PropTypes.node,

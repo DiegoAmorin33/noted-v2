@@ -9,6 +9,7 @@ import NoteCard from "../components/NoteCard";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
 import { applyVote, postVote } from "../lib/vote";
+import { deleteNote } from "../lib/notes";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -101,6 +102,20 @@ export const Home = () => {
     toast.error(result.msg || "No se pudo registrar el voto.");
   };
 
+  // Borrar una nota tuya: primero la API (que comprueba que eres el autor)
+  // y, si responde bien, la quitamos de la lista; su tarjeta sale animada.
+  const handleDelete = async (note) => {
+    const id = note.note_id ?? note.id;
+    const result = await deleteNote(id);
+    if (!result.ok) {
+      toast.error(result.msg || "No se pudo eliminar la nota.");
+      return;
+    }
+    setNotes((prev) => prev.filter((n) => (n.note_id ?? n.id) !== id));
+    if (isNoteFavorited(id)) actions.getFavorites();
+    toast.success("Nota eliminada.");
+  };
+
   const isNoteFavorited = (noteId) => {
     return store.favorites.some((fav) => (fav.note_id || fav.id) === noteId);
   };
@@ -135,21 +150,47 @@ export const Home = () => {
 
   // Mete las notas nuevas al principio. Las demás se corren un puesto: como
   // cada tarjeta tiene "layout", Motion anima ese desplazamiento solo.
+  //
+  // Ojo con los clics repetidos: entre que se pulsa y llega la respuesta hay
+  // un "await". Si en ese rato se vuelve a pulsar (o llega el aviso de "nota
+  // publicada"), cada llamada veía la misma lista "pending" y metía las mismas
+  // notas otra vez: por eso salían copias. Ahora:
+  //   1) un candado (ref) hace que solo corra una actualización a la vez, y
+  //   2) al insertar se descartan las notas que ya están en la lista.
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const refreshing = useRef(false);
+
   const showNewNotes = async () => {
-    const extra = await check({ queue: false });
-    const incoming = [...extra, ...pending];
-    if (incoming.length === 0) {
-      setUpToDate(true);
-      setTimeout(() => setUpToDate(false), 2500);
-      return;
+    if (refreshing.current) return;
+    refreshing.current = true;
+    try {
+      const extra = await check({ queue: false });
+      const incoming = [...extra, ...pendingRef.current];
+      clearPending();
+      if (incoming.length === 0) {
+        setUpToDate(true);
+        setTimeout(() => setUpToDate(false), 2500);
+        return;
+      }
+      setNotes((prev) => {
+        const seen = new Set(prev.map((n) => n.note_id ?? n.id));
+        const fresh = incoming.filter((n) => {
+          const id = n.note_id ?? n.id;
+          if (seen.has(id)) return false;
+          seen.add(id);
+          return true;
+        });
+        return [...fresh, ...prev];
+      });
+      setFreshIds(new Set(incoming.map((n) => n.note_id ?? n.id)));
+      setVisibleCount((c) => c + incoming.length);
+      setSortOption("recent");
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    } finally {
+      refreshing.current = false;
     }
-    setNotes((prev) => [...incoming, ...prev]);
-    setFreshIds(new Set(incoming.map((n) => n.note_id || n.id)));
-    setVisibleCount((c) => c + incoming.length);
-    clearPending();
-    setSortOption("recent");
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
   };
 
   // Al publicar una nota desde el modal, la mostramos al momento como burbuja.
@@ -366,6 +407,7 @@ export const Home = () => {
                       isNew={freshIds.has(id)}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
+                      onDelete={handleDelete}
                     />
                   );
                 })}
