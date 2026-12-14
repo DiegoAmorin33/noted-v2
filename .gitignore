@@ -7,13 +7,11 @@
 php_errorlog
 .log
 
-# do not ignore gitpod and render files
-!.gitpod.Dockerfile
+# do not ignore devcontainer and render files
 !.welcome
 !.devcontainer
 !.devcontainer/*
 !Dockerfile.render
-!.gitpod.yml
 !render.yml
 !.render-buildpacks.json
 
