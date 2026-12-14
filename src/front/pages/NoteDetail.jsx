@@ -8,6 +8,7 @@ import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
 import { toast } from "../ui/toast";
+import { GUEST_MESSAGE, isGuest, useGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
 import {
@@ -48,6 +49,7 @@ VoteButton.propTypes = {
 };
 
 const NoteDetail = () => {
+  const guest = useGuest();
   const [commentText, setCommentText] = useState("");
   const [note, setNote] = useState(null);
   const [comments, setComments] = useState([]);
@@ -175,7 +177,7 @@ const NoteDetail = () => {
   // falla, recargamos los datos reales. Pulsar el mismo voto lo quita.
   const handleVote = async (elementId, voteType, isNote = true) => {
     if (!localStorage.getItem("token")) {
-      toast.info("Inicia sesión para votar.");
+      toast.info(isGuest() ? GUEST_MESSAGE : "Inicia sesión para votar.");
       return;
     }
     const prevVote = userVotes[elementId] || 0;
@@ -223,7 +225,7 @@ const NoteDetail = () => {
     e?.preventDefault();
     const token = localStorage.getItem("token");
     if (!token) {
-      toast.info("Inicia sesión para comentar.");
+      toast.info(isGuest() ? GUEST_MESSAGE : "Inicia sesión para comentar.");
       return;
     }
     if (!commentText.trim()) {
@@ -504,7 +506,15 @@ const NoteDetail = () => {
             </form>
           ) : (
             <p className={`${cardClass} tw:mb-6 tw:p-4 tw:text-center tw:text-gray-700 tw:dark:text-gray-300`}>
-              <Link to="/login" className={textLink}>Inicia sesión</Link> para comentar y votar.
+              {guest ? (
+                <>
+                  Estás como invitado. <Link to="/RegisterForm" className={textLink}>Crea una cuenta</Link> para comentar y votar.
+                </>
+              ) : (
+                <>
+                  <Link to="/login" className={textLink}>Inicia sesión</Link> para comentar y votar.
+                </>
+              )}
             </p>
           )}
 

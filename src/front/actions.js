@@ -1,4 +1,5 @@
 import { BACKEND_URL } from "./config";
+import { endGuest } from "./lib/guest";
 
 const backendUrl = BACKEND_URL;
 
@@ -73,6 +74,7 @@ export const actions = (dispatch) => ({
                 console.log("💾 Token guardado en localStorage");
 
                 dispatch({ type: "LOGIN_SUCCESS", payload: data.access_token });
+                endGuest();
                 return true;
             })
             .catch((error) => {
@@ -154,6 +156,7 @@ export const actions = (dispatch) => ({
 
             localStorage.setItem("token", data.access_token);
             dispatch({ type: "LOGIN_SUCCESS", payload: data.access_token });
+            endGuest();
 
             // Traer info del usuario
             return actions(dispatch).getUser(data.access_token);

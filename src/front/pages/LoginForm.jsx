@@ -3,8 +3,9 @@ import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { AuthCard, GoogleSection } from "../components/AuthCard";
 import { Field, Notice } from "../ui/Field";
-import { btnPrimary, textLink } from "../ui/styles";
+import { btnGhost, btnPrimary, textLink } from "../ui/styles";
 import { toast } from "../ui/toast";
+import { startGuest } from "../lib/guest";
 
 const LoginForm = () => {
   const { actions } = useGlobalReducer();
@@ -57,6 +58,13 @@ const LoginForm = () => {
     }
   };
 
+  // Invitado: entra a ver notas y perfiles sin cuenta (solo lectura).
+  const handleGuest = () => {
+    startGuest();
+    toast.info("Modo invitado: puedes ver notas y perfiles. Para votar, comentar o publicar, crea una cuenta.");
+    navigate("/");
+  };
+
   return (
     <AuthCard
       title="Bienvenido de nuevo"
@@ -82,6 +90,12 @@ const LoginForm = () => {
         </button>
       </form>
       <GoogleSection onSuccess={handleGoogleLogin} onError={() => setError("Error iniciando sesión con Google")} text="signin_with" />
+      <div className="tw:mt-6 tw:border-0 tw:border-t tw:border-solid tw:border-gray-200 tw:pt-6 tw:text-center tw:dark:border-night-800">
+        <p className="tw:m-0 tw:mb-3 tw:text-sm tw:text-gray-600 tw:dark:text-gray-300">¿Solo quieres echar un vistazo?</p>
+        <button type="button" onClick={handleGuest} className={`${btnGhost} tw:w-full`}>
+          Entrar como invitado
+        </button>
+      </div>
     </AuthCard>
   );
 };

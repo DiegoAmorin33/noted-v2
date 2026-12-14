@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { FiChevronDown, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiX } from "react-icons/fi";
+import { FiChevronDown, FiEye, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiX } from "react-icons/fi";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { useTheme } from "../hooks/useTheme";
 import NewNote, { openNewNote } from "./NewNote";
+import { endGuest, useGuest } from "../lib/guest";
 import logo from "../assets/img/logo3.png";
 import logoWhite from "../assets/img/logo2.png";
 
@@ -147,12 +148,24 @@ const FavoritesMenu = ({ favorites }) => {
   );
 };
 
+// Insignia "Modo invitado": deja claro por qué no hay botones de publicar.
+const GuestBadge = () => (
+  <span
+    title="Puedes leer notas y perfiles. Para votar, comentar o publicar, crea una cuenta."
+    className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-full tw:bg-amber-100 tw:px-3 tw:py-1.5 tw:text-sm tw:font-semibold tw:text-amber-900 tw:dark:bg-amber-950 tw:dark:text-amber-200"
+  >
+    <FiEye size={16} aria-hidden="true" />
+    Modo invitado
+  </span>
+);
+
 export const Navbar = () => {
   const { store, actions } = useGlobalReducer();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const isLoggedIn = Boolean(store.token);
+  const guest = useGuest() && !isLoggedIn;
   const username = store.user?.username;
 
   // Al recargar la página hay token pero no usuario: lo pedimos para mostrar
@@ -166,6 +179,12 @@ export const Navbar = () => {
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
+
+  const handleExitGuest = () => {
+    endGuest();
+    setMenuOpen(false);
+    navigate("/login");
+  };
 
   const handleLogout = () => {
     actions.logout();
@@ -196,6 +215,12 @@ export const Navbar = () => {
               <button type="button" onClick={handleLogout} aria-label="Cerrar sesión" title="Cerrar sesión" className={iconBtn}>
                 <FiLogOut size={19} aria-hidden="true" />
               </button>
+            </>
+          ) : guest ? (
+            <>
+              <GuestBadge />
+              <button type="button" onClick={handleExitGuest} className={btnGhost}>Salir</button>
+              <Link to="/RegisterForm" className={btnPrimary}>Crear cuenta</Link>
             </>
           ) : (
             <>
@@ -254,6 +279,15 @@ export const Navbar = () => {
                     <FiLogOut size={18} aria-hidden="true" />
                     Cerrar sesión
                   </button>
+                </>
+              ) : guest ? (
+                <>
+                  <p className="tw:m-0 tw:px-1 tw:text-sm tw:text-gray-600 tw:dark:text-gray-300">
+                    Estás como <strong className="tw:text-gray-900 tw:dark:text-white">invitado</strong>: puedes leer notas y perfiles.
+                  </p>
+                  <Link to="/RegisterForm" className={`${btnPrimary} tw:w-full`}>Crear cuenta</Link>
+                  <button type="button" onClick={handleExitGuest} className={`${btnGhost} tw:w-full`}>Salir del modo invitado</button>
+                  <Link to="/about" className={`${btnGhost} tw:w-full`}>Sobre nosotros</Link>
                 </>
               ) : (
                 <>
