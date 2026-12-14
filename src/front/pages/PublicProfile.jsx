@@ -6,6 +6,7 @@ import useGlobalReducer from "../hooks/useGlobalReducer";
 import { NoteCard } from "../components/NoteCard";
 import { applyVote, postVote } from "../lib/vote";
 import { toast } from "../ui/toast";
+import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { btnPrimary, cardClass, headingClass, pageClass } from "../ui/styles";
 
 const gridClass =
@@ -49,7 +50,7 @@ const PublicProfile = () => {
   // Votos optimistas, igual que en el inicio y en tu perfil.
   const handleVote = async (noteId, voteType) => {
     if (!localStorage.getItem("token")) {
-      toast.info("Inicia sesión para votar.");
+      toast.info(isGuest() ? GUEST_MESSAGE : "Inicia sesión para votar.");
       return;
     }
     setNotes((prev) => prev.map((n) => (n.note_id === noteId ? applyVote(n, voteType) : n)));
@@ -65,7 +66,7 @@ const PublicProfile = () => {
 
   const toggleFavorite = async (note) => {
     if (!localStorage.getItem("token")) {
-      toast.info("Inicia sesión para guardar favoritos.");
+      toast.info(isGuest() ? GUEST_MESSAGE : "Inicia sesión para guardar favoritos.");
       return;
     }
     const id = note.note_id ?? note.id;
