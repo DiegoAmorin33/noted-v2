@@ -8,6 +8,7 @@ import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
+import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote } from "../lib/notes";
 import { BACKEND_URL } from "../config";
@@ -73,6 +74,10 @@ export const Home = () => {
   const handleVote = async (noteId, voteType) => {
     const token = localStorage.getItem("token");
     if (!token) {
+      if (isGuest()) {
+        toast.info(GUEST_MESSAGE);
+        return;
+      }
       toast.info("Debes iniciar sesión para votar");
       navigate("/login");
       return;
@@ -123,6 +128,10 @@ export const Home = () => {
   const toggleFavorite = async (note) => {
     const token = localStorage.getItem("token");
     if (!token) {
+      if (isGuest()) {
+        toast.info(GUEST_MESSAGE);
+        return;
+      }
       toast.info("Debes iniciar sesión para gestionar favoritos");
       navigate("/login");
       return;
