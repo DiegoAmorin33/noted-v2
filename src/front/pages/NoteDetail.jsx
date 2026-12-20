@@ -6,10 +6,11 @@ import { FiArrowLeft, FiEdit2, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-
 import { BACKEND_URL } from "../config";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
-import { insertCreatedComment } from "../lib/comments";
+import { COMMENT_SORTS, insertCreatedComment, sortComments } from "../lib/comments";
 import { profilePath } from "../lib/usernames";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
+import { SegmentedControl } from "../ui/SegmentedControl";
 import { GUEST_MESSAGE, isGuest, useGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
@@ -30,6 +31,8 @@ const NoteDetail = () => {
   const [announce, setAnnounce] = useState("");
   const [note, setNote] = useState(null);
   const [comments, setComments] = useState([]);
+  // Por defecto, los más votados arriba (lo más útil primero).
+  const [commentSort, setCommentSort] = useState("top");
   const [currentUser, setCurrentUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [userVotes, setUserVotes] = useState({});
@@ -50,7 +53,7 @@ const NoteDetail = () => {
       const response = await fetch(`${API_URL}/api/notes/${id}/comments`);
       if (response.ok) {
         const data = await response.json();
-        setComments(data.reverse());
+        setComments(sortComments(data, commentSort));
         
         // Obtener votos del usuario para los comentarios
         const token = localStorage.getItem("token");
@@ -165,13 +168,32 @@ const NoteDetail = () => {
         return { ...prev, positive_votes: updated.positive_votes, negative_votes: updated.negative_votes };
       });
     }
+    // Comentarios: los números cambian al instante, como en las notas.
+    const prevComments = comments;
+    if (!isNote) {
+      setComments((prev) => prev.map((c) => {
+        if (c.comment_id !== elementId) return c;
+        const updated = applyVote({ ...c, my_vote: prevVote }, voteType);
+        return { ...c, positive_votes: updated.positive_votes, negative_votes: updated.negative_votes };
+      }));
+    }
 
     const result = await postVote(isNote ? { noteId: Number(elementId), voteType } : { commentId: elementId, voteType });
     if (!result.ok) {
       toast.error(result.msg || "No se pudo registrar el voto.");
       setUserVotes((prev) => ({ ...prev, [elementId]: prevVote }));
       if (isNote) fetchNote();
+      else setComments(prevComments);
     }
+  };
+
+  // Al cambiar el orden, reordenamos la lista que ya tenemos (sin pedirla otra vez).
+  // Al votar NO reordenamos: si la burbuja saltara de sitio justo al pulsar,
+  // perderías el comentario que estabas leyendo. El nuevo orden se aplica al
+  // cambiar de pestaña o al volver a cargar la página.
+  const changeCommentSort = (order) => {
+    setCommentSort(order);
+    setComments((prev) => sortComments(prev, order));
   };
 
   // Carga inicial de datos 
@@ -460,9 +482,21 @@ const NoteDetail = () => {
 
         {/* Comentarios */}
         <section aria-labelledby="comments-title" className="tw:mt-10">
-          <h2 id="comments-title" className={`${headingClass} tw:mb-4 tw:text-xl`}>
-            Comentarios <span className="tw:font-normal tw:text-gray-500 tw:dark:text-gray-400">({comments.length})</span>
-          </h2>
+          <div className="tw:mb-4 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
+            <h2 id="comments-title" className={`${headingClass} tw:m-0 tw:text-xl`}>
+              Comentarios <span className="tw:font-normal tw:text-gray-500 tw:dark:text-gray-400">({comments.length})</span>
+            </h2>
+            {comments.length > 1 && (
+              <SegmentedControl
+                options={COMMENT_SORTS}
+                value={commentSort}
+                onChange={changeCommentSort}
+                label="Ordenar comentarios"
+                pillId="comment-sort-pill"
+                size="sm"
+              />
+            )}
+          </div>
 
           {isLoggedIn ? (
             <CommentComposer
@@ -526,10 +560,10 @@ const NoteDetail = () => {
                     }
                     actions={
                       <>
-                        <VoteButton active={userVotes[comment.comment_id] === 1} variant="ghost" tone="up" label="Me gusta este comentario" onClick={() => handleVote(comment.comment_id, 1, false)}>
+                        <VoteButton active={userVotes[comment.comment_id] === 1} variant="ghost" tone="up" label="Me gusta este comentario" count={comment.positive_votes || 0} onClick={() => handleVote(comment.comment_id, 1, false)}>
                           <FiThumbsUp size={15} aria-hidden="true" />
                         </VoteButton>
-                        <VoteButton active={userVotes[comment.comment_id] === -1} variant="ghost" tone="down" label="No me gusta este comentario" onClick={() => handleVote(comment.comment_id, -1, false)}>
+                        <VoteButton active={userVotes[comment.comment_id] === -1} variant="ghost" tone="down" label="No me gusta este comentario" count={comment.negative_votes || 0} onClick={() => handleVote(comment.comment_id, -1, false)}>
                           <FiThumbsDown size={15} aria-hidden="true" />
                         </VoteButton>
                         {mine && !editing && (

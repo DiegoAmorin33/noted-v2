@@ -9,6 +9,7 @@ from flask_jwt_extended import jwt_required, get_jwt_identity, verify_jwt_in_req
 import datetime
 import os
 from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 from vercel.blob import BlobError
 
 from api.storage import (
@@ -270,7 +271,15 @@ def get_comments(note_id):
     note = Notes.query.get(note_id)
     if not note:
         return jsonify({"msg": "La nota no existe."}), 404
-    comments_list = [comment.serialize() for comment in note.comments]
+    # selectinload trae los votos y los autores de TODOS los comentarios en
+    # una consulta por tabla. Sin él, serialize() haría dos consultas por
+    # comentario (el problema "N+1": 50 comentarios = 100 consultas).
+    comments = (Comments.query
+                .options(selectinload(Comments.votes), selectinload(Comments.user))
+                .filter_by(note_id=note_id)
+                .order_by(Comments.created_at.asc(), Comments.comment_id.asc())
+                .all())
+    comments_list = [comment.serialize() for comment in comments]
 
     return jsonify(comments_list), 200
 

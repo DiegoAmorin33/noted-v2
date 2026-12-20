@@ -9,6 +9,7 @@ import NoteCard from "../components/NoteCard";
 import FlyingNote from "../components/FlyingNote";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
+import { SegmentedControl } from "../ui/SegmentedControl";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote, insertCreatedNote } from "../lib/notes";
@@ -339,38 +340,13 @@ export const Home = () => {
             </button>
           </form>
 
-          <div
-            role="group"
-            aria-label="Ordenar notas"
-            className="tw:inline-flex tw:w-fit tw:rounded-full tw:bg-gray-100 tw:p-1 tw:dark:bg-night-900"
-          >
-            {SORT_OPTIONS.map((opt) => {
-              const active = sortOption === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSortOption(opt.value)}
-                  className={`tw:relative tw:min-h-10 tw:whitespace-nowrap tw:rounded-full tw:border-0 tw:bg-transparent tw:px-3 tw:text-[13px] tw:sm:px-4 tw:sm:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
-                    active
-                      ? "tw:text-white tw:dark:text-gray-900"
-                      : "tw:text-gray-700 tw:hover:text-gray-900 tw:dark:text-gray-300 tw:dark:hover:text-white"
-                  }`}
-                >
-                  {/* La pastilla de fondo se desliza entre opciones (layoutId) */}
-                  {active && (
-                    <motion.span
-                      layoutId="sort-pill"
-                      className="tw:absolute tw:inset-0 tw:rounded-full tw:bg-brand-700 tw:dark:bg-accent-400"
-                      transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                    />
-                  )}
-                  <span className="tw:relative">{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            options={SORT_OPTIONS}
+            value={sortOption}
+            onChange={setSortOption}
+            label="Ordenar notas"
+            pillId="sort-pill"
+          />
         </div>
 
         <AnimatePresence>

@@ -152,6 +152,10 @@ class Comments (db.Model):
                             cascade="all, delete-orphan")
 
     def serialize(self):
+        # Los votos del comentario, igual que en las notas: el front los
+        # muestra en cada burbuja y ordena por "más votados".
+        positive_votes = sum(1 for vote in self.votes if vote.vote_type == 1)
+        negative_votes = sum(1 for vote in self.votes if vote.vote_type == -1)
         return {
             "comment_id": self.comment_id,
             "note_id": self.note_id,
@@ -160,7 +164,9 @@ class Comments (db.Model):
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "username": self.user.username if self.user else "Usuario eliminado",
             "first_name": self.user.first_name if self.user else "",
-            "last_name": self.user.last_name if self.user else ""
+            "last_name": self.user.last_name if self.user else "",
+            "positive_votes": positive_votes,
+            "negative_votes": negative_votes,
         }
 
 
