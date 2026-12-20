@@ -6,14 +6,18 @@ import { FiArrowLeft, FiEdit2, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-
 import { BACKEND_URL } from "../config";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
+import { insertCreatedComment } from "../lib/comments";
 import { profilePath } from "../lib/usernames";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
 import { GUEST_MESSAGE, isGuest, useGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
+import { AutoGrowTextarea } from "../ui/AutoGrowTextarea";
+import { CommentBubble } from "../components/CommentBubble";
+import { CommentComposer } from "../components/CommentComposer";
 import {
-  btnGhost, btnPrimary, cardClass, focusRing, headingClass, iconBtn, labelClass, pageClass, textLink, textareaClass,
+  btnGhost, btnPrimary, cardClass, focusRing, headingClass, iconBtn, pageClass, textLink, textareaClass,
 } from "../ui/styles";
 
 const COMMENT_MAX = 1000; // igual que MAX_LEN["comment"] en backend/api/routes.py
@@ -21,6 +25,9 @@ const COMMENT_MAX = 1000; // igual que MAX_LEN["comment"] en backend/api/routes.
 const NoteDetail = () => {
   const guest = useGuest();
   const [commentText, setCommentText] = useState("");
+  const [sendingComment, setSendingComment] = useState(false);
+  // Texto para el lector de pantalla cuando aparece tu comentario.
+  const [announce, setAnnounce] = useState("");
   const [note, setNote] = useState(null);
   const [comments, setComments] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
@@ -185,11 +192,6 @@ const NoteDetail = () => {
 
   }, [id]);
 
-  // Manejador para el cambio de comentario 
-  const handleCommentChange = (e) => {
-    setCommentText(e.target.value);
-  };
-
   // Función para comentar la nota 
   const handlePostComment = async (e) => {
     e?.preventDefault();
@@ -202,6 +204,8 @@ const NoteDetail = () => {
       toast.error("El comentario no puede estar vacío.");
       return;
     }
+    if (sendingComment) return;
+    setSendingComment(true);
     try {
       const response = await fetch(`${API_URL}/api/notes/${id}/comments`, {
         method: 'POST',
@@ -212,16 +216,23 @@ const NoteDetail = () => {
         body: JSON.stringify({ content: commentText })
       });
       if (response.ok) {
-        toast.success("Comentario publicado.");
+        // La API devuelve el comentario creado (201): lo ponemos arriba de la
+        // lista sin volver a pedirlos todos. La burbuja nueva "brota" justo
+        // debajo del campo. No hace falta un toast: el comentario se ve
+        // aparecer, y el lector de pantalla oye el aviso de abajo.
+        const created = await response.json();
+        setComments((prev) => insertCreatedComment(prev, created));
         setCommentText("");
-        fetchComments();
+        setAnnounce("Comentario publicado.");
       } else {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
         toast.error(errorData.msg || "No se pudo publicar el comentario.");
       }
     } catch (error) {
       console.error("Error en la conexión:", error);
       toast.error("No se pudo conectar. Inténtalo de nuevo.");
+    } finally {
+      setSendingComment(false);
     }
   };
 
@@ -454,26 +465,13 @@ const NoteDetail = () => {
           </h2>
 
           {isLoggedIn ? (
-            <form onSubmit={handlePostComment} className={`${cardClass} tw:mb-6 tw:p-4`}>
-              <label htmlFor="new-comment" className={labelClass}>Agregar un comentario</label>
-              <textarea
-                id="new-comment"
-                className={textareaClass}
-                rows={3}
-                maxLength={COMMENT_MAX}
-                placeholder="¿Qué opinas?"
-                value={commentText}
-                onChange={handleCommentChange}
-              />
-              <div className="tw:mt-3 tw:flex tw:items-center tw:justify-between tw:gap-3">
-                <span className="tw:text-xs tw:text-gray-500 tw:dark:text-gray-400" aria-live="polite">
-                  {commentText.length}/{COMMENT_MAX}
-                </span>
-                <button type="submit" className={btnPrimary} disabled={!commentText.trim()}>
-                  Publicar
-                </button>
-              </div>
-            </form>
+            <CommentComposer
+              value={commentText}
+              onChange={setCommentText}
+              onSubmit={handlePostComment}
+              sending={sendingComment}
+              max={COMMENT_MAX}
+            />
           ) : (
             <p className={`${cardClass} tw:mb-6 tw:p-4 tw:text-center tw:text-gray-700 tw:dark:text-gray-300`}>
               {guest ? (
@@ -494,43 +492,27 @@ const NoteDetail = () => {
             </p>
           )}
 
-          <ul className="tw:m-0 tw:flex tw:list-none tw:flex-col tw:gap-3 tw:p-0">
+          <p className="tw:sr-only" aria-live="polite">{announce}</p>
+
+          <ul className="tw:m-0 tw:flex tw:list-none tw:flex-col tw:gap-4 tw:p-0">
             <AnimatePresence initial={false}>
               {comments.map((comment) => {
                 const mine = isCommentAuthor(comment.user_id);
                 const editing = editingCommentId === comment.comment_id;
                 return (
-                  <motion.li
+                  <CommentBubble
                     key={comment.comment_id}
-                    layout
-                    initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: 24 }}
-                    className={`${cardClass} tw:p-4`}
-                  >
-                    <div className="tw:flex tw:flex-wrap tw:items-baseline tw:justify-between tw:gap-2">
-                      <p className="tw:m-0 tw:text-sm">
-                        {/* Los comentarios nunca son anónimos: siempre enlazan al perfil */}
-                        <Link to={profilePath(comment.username)} className={`tw:group tw:rounded tw:text-inherit tw:no-underline ${focusRing}`}>
-                          <span className="tw:font-semibold tw:group-hover:underline">
-                            {[comment.first_name, comment.last_name].filter(Boolean).join(" ") || comment.username}
-                          </span>{" "}
-                          <span className="tw:text-gray-500 tw:dark:text-gray-400">@{comment.username}</span>
-                        </Link>
-                      </p>
-                      <span className="tw:text-xs tw:text-gray-500 tw:dark:text-gray-400" title={formatExact(comment.created_at)}>
-                        {formatRelative(comment.created_at)}
-                        {comment.updated_at && comment.updated_at !== comment.created_at && " · editado"}
-                      </span>
-                    </div>
-
-                    {editing ? (
-                      <div className="tw:mt-3">
+                    comment={comment}
+                    mine={mine}
+                    editing={editing}
+                    editor={
+                      <>
                         <label htmlFor={`edit-${comment.comment_id}`} className="tw:sr-only">Editar comentario</label>
-                        <textarea
+                        <AutoGrowTextarea
                           id={`edit-${comment.comment_id}`}
                           className={textareaClass}
-                          rows={3}
+                          rows={2}
+                          maxHeight={260}
                           maxLength={COMMENT_MAX}
                           value={editedContent}
                           onChange={(e) => setEditedContent(e.target.value)}
@@ -540,41 +522,40 @@ const NoteDetail = () => {
                           <button type="button" className={btnPrimary} onClick={() => handleSaveEdit(comment.comment_id)}>Guardar</button>
                           <button type="button" className={btnGhost} onClick={handleCancelEdit}>Cancelar</button>
                         </div>
-                      </div>
-                    ) : (
-                      <p className="tw:mt-2 tw:mb-0 tw:whitespace-pre-line tw:leading-relaxed tw:break-words">{comment.content}</p>
-                    )}
-
-                    <div className="tw:mt-2 tw:-ml-2 tw:flex tw:flex-wrap tw:items-center tw:gap-1">
-                      <VoteButton active={userVotes[comment.comment_id] === 1} variant="solid" tone="up" label="Me gusta este comentario" onClick={() => handleVote(comment.comment_id, 1, false)}>
-                        <FiThumbsUp size={15} aria-hidden="true" />
-                      </VoteButton>
-                      <VoteButton active={userVotes[comment.comment_id] === -1} variant="solid" tone="down" label="No me gusta este comentario" onClick={() => handleVote(comment.comment_id, -1, false)}>
-                        <FiThumbsDown size={15} aria-hidden="true" />
-                      </VoteButton>
-                      {mine && !editing && (
-                        <>
-                          <button
-                            type="button"
-                            className={iconBtn}
-                            aria-label="Editar comentario"
-                            title="Editar comentario"
-                            onClick={() => handleEditComment(comment.comment_id, comment.content)}
-                          >
-                            <FiEdit2 size={16} aria-hidden="true" />
-                          </button>
-                          <ConfirmButton
-                            question="¿Eliminar comentario?"
-                            onConfirm={() => handleDeleteComment(comment.comment_id)}
-                            label="Eliminar comentario"
-                            className={iconBtn}
-                          >
-                            <FiTrash2 size={16} aria-hidden="true" />
-                          </ConfirmButton>
-                        </>
-                      )}
-                    </div>
-                  </motion.li>
+                      </>
+                    }
+                    actions={
+                      <>
+                        <VoteButton active={userVotes[comment.comment_id] === 1} variant="ghost" tone="up" label="Me gusta este comentario" onClick={() => handleVote(comment.comment_id, 1, false)}>
+                          <FiThumbsUp size={15} aria-hidden="true" />
+                        </VoteButton>
+                        <VoteButton active={userVotes[comment.comment_id] === -1} variant="ghost" tone="down" label="No me gusta este comentario" onClick={() => handleVote(comment.comment_id, -1, false)}>
+                          <FiThumbsDown size={15} aria-hidden="true" />
+                        </VoteButton>
+                        {mine && !editing && (
+                          <>
+                            <button
+                              type="button"
+                              className={iconBtn}
+                              aria-label="Editar comentario"
+                              title="Editar comentario"
+                              onClick={() => handleEditComment(comment.comment_id, comment.content)}
+                            >
+                              <FiEdit2 size={16} aria-hidden="true" />
+                            </button>
+                            <ConfirmButton
+                              question="¿Eliminar comentario?"
+                              onConfirm={() => handleDeleteComment(comment.comment_id)}
+                              label="Eliminar comentario"
+                              className={iconBtn}
+                            >
+                              <FiTrash2 size={16} aria-hidden="true" />
+                            </ConfirmButton>
+                          </>
+                        )}
+                      </>
+                    }
+                  />
                 );
               })}
             </AnimatePresence>

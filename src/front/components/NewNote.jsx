@@ -11,6 +11,7 @@ import { duration, spring } from "../ui/motion";
 import { btnGhost, btnPrimary, focusRing, iconBtn } from "../ui/styles";
 import { toast } from "../ui/toast";
 import { LoadingButton } from "../ui/LoadingButton";
+import { SUBMIT_SHORTCUT, SUBMIT_SHORTCUT_ARIA, isSubmitShortcut } from "../lib/keys";
 
 // ---------- Abrir y cerrar desde cualquier parte ----------
 // Un pequeño "store" (como el del tema): el botón de la barra llama a
@@ -45,9 +46,6 @@ export const NOTE_CREATED_EVENT = "noted:note-created";
 export const MAX_TITLE = 30;
 export const MAX_CONTENT = 250;
 
-// En Mac el atajo es Cmd+Enter; en el resto, Ctrl+Enter.
-const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
-const SHORTCUT = isMac ? "⌘ + Enter" : "Ctrl + Enter";
 
 // Campos sobre el papel: sin borde ni fondo, para que se escriba "encima del
 // post-it". Al pasar el ratón o enfocar se aclara un poco el papel, y el
@@ -259,7 +257,7 @@ export const NewNote = () => {
   // requestSubmit() envía el formulario como si se pulsara "Publicar"
   // (con su evento submit), a diferencia de submit(), que se lo salta.
   const onKeyDown = (e) => {
-    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    if (isSubmitShortcut(e)) {
       e.preventDefault();
       formRef.current?.requestSubmit();
     }
@@ -428,12 +426,12 @@ export const NewNote = () => {
               <div className="tw:flex tw:flex-wrap tw:items-center tw:justify-end tw:gap-2">
                 {/* El atajo solo se anuncia donde hay teclado físico probable */}
                 <p className="tw:m-0 tw:mr-auto tw:hidden tw:px-2 tw:text-xs tw:opacity-80 tw:sm:block">
-                  <kbd className="tw:rounded tw:bg-black/10 tw:text-current tw:shadow-none tw:px-1.5 tw:py-0.5 tw:font-sans tw:dark:bg-white/15">{SHORTCUT}</kbd> para publicar
+                  <kbd className="tw:rounded tw:bg-black/10 tw:text-current tw:shadow-none tw:px-1.5 tw:py-0.5 tw:font-sans tw:dark:bg-white/15">{SUBMIT_SHORTCUT}</kbd> para publicar
                 </p>
                 <button type="button" onClick={close} className={btnGhost}>
                   Cancelar
                 </button>
-                <LoadingButton type="submit" className={btnPrimary} loading={sending} loadingText="Publicando…" aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}>
+                <LoadingButton type="submit" className={btnPrimary} loading={sending} loadingText="Publicando…" aria-keyshortcuts={SUBMIT_SHORTCUT_ARIA}>
                   Publicar
                 </LoadingButton>
               </div>
