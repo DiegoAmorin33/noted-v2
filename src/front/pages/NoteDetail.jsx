@@ -8,6 +8,7 @@ import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
 import { toast } from "../ui/toast";
+import { VoteButton } from "../ui/VoteButton";
 import { GUEST_MESSAGE, isGuest, useGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
@@ -16,37 +17,6 @@ import {
 } from "../ui/styles";
 
 const COMMENT_MAX = 1000; // igual que MAX_LEN["comment"] en backend/api/routes.py
-
-// Botón de voto (pulgar arriba/abajo). aria-pressed dice si ya votaste.
-const VoteButton = ({ active, tone, label, count, onClick, children }) => (
-  <motion.button
-    type="button"
-    onClick={onClick}
-    aria-label={label}
-    aria-pressed={active}
-    title={label}
-    whileTap={{ scale: 0.85 }}
-    className={`tw:inline-flex tw:min-h-11 tw:min-w-11 tw:items-center tw:justify-center tw:gap-1.5 tw:rounded-full tw:border-0 tw:px-3 tw:text-sm tw:font-semibold tw:cursor-pointer ${focusRing} ${
-      active
-        ? tone === "up"
-          ? "tw:bg-green-700 tw:text-white tw:dark:bg-green-400 tw:dark:text-gray-950"
-          : "tw:bg-red-700 tw:text-white tw:dark:bg-red-400 tw:dark:text-gray-950"
-        : "tw:bg-black/5 tw:text-current tw:hover:bg-black/10 tw:dark:bg-white/10 tw:dark:hover:bg-white/15"
-    }`}
-  >
-    {children}
-    {count !== undefined && <span>{count}</span>}
-  </motion.button>
-);
-
-VoteButton.propTypes = {
-  active: PropTypes.bool,
-  tone: PropTypes.oneOf(["up", "down"]).isRequired,
-  label: PropTypes.string.isRequired,
-  count: PropTypes.number,
-  onClick: PropTypes.func.isRequired,
-  children: PropTypes.node,
-};
 
 const NoteDetail = () => {
   const guest = useGuest();
@@ -468,10 +438,10 @@ const NoteDetail = () => {
           </p>
 
           <div className="tw:mt-6 tw:flex tw:gap-2">
-            <VoteButton active={userVotes[id] === 1} tone="up" label="Me gusta" count={note.positive_votes || 0} onClick={() => handleVote(id, 1, true)}>
+            <VoteButton active={userVotes[id] === 1} variant="solid" tone="up" label="Me gusta" count={note.positive_votes || 0} onClick={() => handleVote(id, 1, true)}>
               <FiThumbsUp aria-hidden="true" />
             </VoteButton>
-            <VoteButton active={userVotes[id] === -1} tone="down" label="No me gusta" count={note.negative_votes || 0} onClick={() => handleVote(id, -1, true)}>
+            <VoteButton active={userVotes[id] === -1} variant="solid" tone="down" label="No me gusta" count={note.negative_votes || 0} onClick={() => handleVote(id, -1, true)}>
               <FiThumbsDown aria-hidden="true" />
             </VoteButton>
           </div>
@@ -576,10 +546,10 @@ const NoteDetail = () => {
                     )}
 
                     <div className="tw:mt-2 tw:-ml-2 tw:flex tw:flex-wrap tw:items-center tw:gap-1">
-                      <VoteButton active={userVotes[comment.comment_id] === 1} tone="up" label="Me gusta este comentario" onClick={() => handleVote(comment.comment_id, 1, false)}>
+                      <VoteButton active={userVotes[comment.comment_id] === 1} variant="solid" tone="up" label="Me gusta este comentario" onClick={() => handleVote(comment.comment_id, 1, false)}>
                         <FiThumbsUp size={15} aria-hidden="true" />
                       </VoteButton>
-                      <VoteButton active={userVotes[comment.comment_id] === -1} tone="down" label="No me gusta este comentario" onClick={() => handleVote(comment.comment_id, -1, false)}>
+                      <VoteButton active={userVotes[comment.comment_id] === -1} variant="solid" tone="down" label="No me gusta este comentario" onClick={() => handleVote(comment.comment_id, -1, false)}>
                         <FiThumbsDown size={15} aria-hidden="true" />
                       </VoteButton>
                       {mine && !editing && (

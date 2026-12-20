@@ -10,6 +10,7 @@ import { Notice } from "../ui/Field";
 import { duration, spring } from "../ui/motion";
 import { btnGhost, btnPrimary, focusRing, iconBtn } from "../ui/styles";
 import { toast } from "../ui/toast";
+import { LoadingButton } from "../ui/LoadingButton";
 
 // ---------- Abrir y cerrar desde cualquier parte ----------
 // Un pequeño "store" (como el del tema): el botón de la barra llama a
@@ -432,9 +433,9 @@ export const NewNote = () => {
                 <button type="button" onClick={close} className={btnGhost}>
                   Cancelar
                 </button>
-                <button type="submit" className={btnPrimary} disabled={sending} aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}>
-                  {sending ? "Publicando…" : "Publicar"}
-                </button>
+                <LoadingButton type="submit" className={btnPrimary} loading={sending} loadingText="Publicando…" aria-keyshortcuts={isMac ? "Meta+Enter" : "Control+Enter"}>
+                  Publicar
+                </LoadingButton>
               </div>
             </form>
           </motion.div>

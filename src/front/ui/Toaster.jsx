@@ -35,6 +35,18 @@ export const Toaster = () => {
             >
               <Icon aria-hidden="true" className="tw:shrink-0" size={18} />
               <span className="tw:flex-1">{t.message}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismiss(t.id);
+                    t.action.onClick();
+                  }}
+                  className={`tw:min-h-9 tw:rounded-full tw:border-0 tw:bg-white/20 tw:px-3 tw:text-sm tw:font-bold tw:text-current tw:underline tw:underline-offset-2 tw:cursor-pointer tw:hover:bg-white/30 tw:dark:bg-black/15 tw:dark:hover:bg-black/25 ${focusRing}`}
+                >
+                  {t.action.label}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}

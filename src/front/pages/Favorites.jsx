@@ -6,6 +6,7 @@ import { NoteCard } from "../components/NoteCard";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote } from "../lib/notes";
 import { toast } from "../ui/toast";
+import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import { btnPrimary, headingClass, pageClass } from "../ui/styles";
 
 // Misma cuadrícula que el inicio, para que una nota se vea igual en todas partes.
@@ -30,8 +31,7 @@ const Favorites = () => {
   // Quitar de favoritos: la tarjeta sale de la cuadrícula con su animación.
   const removeFavorite = async (note) => {
     try {
-      await actions.removeFavorite(note.note_id ?? note.id);
-      toast.success("Quitada de favoritos.");
+      await toggleFavoriteNote(actions, note.note_id ?? note.id, true, { refresh: true });
     } catch {
       toast.error("No se pudo quitar de favoritos.");
     }

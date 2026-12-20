@@ -5,6 +5,7 @@ import { AuthCard, GoogleSection } from "../components/AuthCard";
 import { Field, Notice } from "../ui/Field";
 import { btnGhost, btnPrimary, textLink } from "../ui/styles";
 import { toast } from "../ui/toast";
+import { LoadingButton } from "../ui/LoadingButton";
 import { startGuest } from "../lib/guest";
 
 const LoginForm = () => {
@@ -85,9 +86,9 @@ const LoginForm = () => {
         {error && <Notice>{error}</Notice>}
         <Field label="Correo electrónico" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <Field label="Contraseña" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <button type="submit" className={`${btnPrimary} tw:mt-2 tw:w-full`} disabled={sending}>
-          {sending ? "Entrando…" : "Entrar"}
-        </button>
+        <LoadingButton type="submit" className={`${btnPrimary} tw:mt-2 tw:w-full`} loading={sending} loadingText="Entrando…">
+          Entrar
+        </LoadingButton>
       </form>
       <GoogleSection onSuccess={handleGoogleLogin} onError={() => setError("Error iniciando sesión con Google")} text="signin_with" />
       <div className="tw:mt-6 tw:border-0 tw:border-t tw:border-solid tw:border-gray-200 tw:pt-6 tw:text-center tw:dark:border-night-800">

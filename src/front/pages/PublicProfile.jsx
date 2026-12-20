@@ -6,6 +6,7 @@ import useGlobalReducer from "../hooks/useGlobalReducer";
 import { NoteCard } from "../components/NoteCard";
 import { applyVote, postVote } from "../lib/vote";
 import { toast } from "../ui/toast";
+import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { btnPrimary, cardClass, headingClass, pageClass } from "../ui/styles";
 
@@ -71,8 +72,7 @@ const PublicProfile = () => {
     }
     const id = note.note_id ?? note.id;
     try {
-      if (isFavorite(id)) await actions.removeFavorite(id);
-      else await actions.addFavorite(id);
+      await toggleFavoriteNote(actions, id, isFavorite(id));
     } catch {
       toast.error("No se pudo actualizar favoritos.");
     }
