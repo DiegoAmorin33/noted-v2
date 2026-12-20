@@ -1,6 +1,6 @@
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy import Integer, String, Boolean, DateTime, Text, ForeignKey, func, Table, Index
+from sqlalchemy import Integer, String, Boolean, DateTime, Text, ForeignKey, func, Table, Index, CheckConstraint
 import datetime
 
 db = SQLAlchemy()
@@ -61,7 +61,21 @@ note_tags = Table('note_tags', db.Model.metadata,
                   )
 
 
+# Límites de una nota. La API los comprueba primero (MAX_LEN en routes.py)
+# para dar un 400 con un mensaje claro; estas restricciones son la última
+# barrera en la propia base de datos, por si algún día se escribe en la tabla
+# sin pasar por la API (un script, otro endpoint...). length() cuenta
+# caracteres tanto en Postgres como en SQLite (el de los tests).
+NOTE_TITLE_MAX = 30
+NOTE_CONTENT_MAX = 250
+
+
 class Notes(db.Model):
+    __table_args__ = (
+        CheckConstraint(f"length(title) <= {NOTE_TITLE_MAX}", name="notes_title_max_len"),
+        CheckConstraint(f"length(content) <= {NOTE_CONTENT_MAX}", name="notes_content_max_len"),
+    )
+
     note_id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
     title: Mapped[str] = mapped_column(String(100), nullable=False)
