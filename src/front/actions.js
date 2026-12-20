@@ -1,5 +1,6 @@
 import { BACKEND_URL } from "./config";
 import { endGuest } from "./lib/guest";
+import { clearDraft } from "./hooks/useDraft";
 
 const backendUrl = BACKEND_URL;
 
@@ -173,6 +174,8 @@ export const actions = (dispatch) => ({
         console.log("🚪 Logging out...");
         localStorage.removeItem("token");
         sessionStorage.removeItem("token");
+        // El borrador de nota es tuyo: no se queda en un ordenador compartido.
+        clearDraft();
         console.log("🗑️ Tokens removidos de storage");
         dispatch({ type: "LOGOUT" });
     },

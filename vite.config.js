@@ -16,5 +16,12 @@ export default defineConfig({
     },
     build: {
         outDir: 'dist'
+    },
+    // Tests del frontend con Vitest: usa esta misma configuración de Vite.
+    // jsdom simula el navegador (document, localStorage...) dentro de Node.
+    test: {
+        environment: 'jsdom',
+        setupFiles: ['./src/front/test/setup.js'],
+        include: ['src/**/*.test.{js,jsx}']
     }
 })
