@@ -11,7 +11,9 @@
 		"start": "vite",
 		"build": "vite build",
 		"lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
-		"preview": "vite preview"
+		"preview": "vite preview",
+		"test": "vitest run",
+		"test:watch": "vitest"
 	},
 	"author": {
 		"name": "Alejandro Sanchez",
@@ -29,6 +31,10 @@
 	],
 	"license": "ISC",
 	"devDependencies": {
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/jest-dom": "^6.9.1",
+		"@testing-library/react": "^16.3.3",
+		"@testing-library/user-event": "^14.6.15",
 		"@types/react": "^18.2.18",
 		"@types/react-dom": "^18.2.7",
 		"@vitejs/plugin-react": "^4.0.4",
@@ -36,7 +42,9 @@
 		"eslint-plugin-react": "^7.33.1",
 		"eslint-plugin-react-hooks": "^4.6.0",
 		"eslint-plugin-react-refresh": "^0.4.3",
-		"vite": "^6.3.6"
+		"jsdom": "^31.3.0",
+		"vite": "^6.4.0",
+		"vitest": "^5.1.2"
 	},
 	"babel": {
 		"presets": [
