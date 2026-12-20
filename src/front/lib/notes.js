@@ -17,3 +17,16 @@ export const deleteNote = async (noteId) => {
     return { ok: false, msg: "No se pudo conectar. Inténtalo de nuevo." };
   }
 };
+
+const noteId = (note) => note.note_id ?? note.id;
+
+// Mete la nota que acabas de publicar al principio de la lista, sin pedir
+// otra vez todas las notas: la API ya la devuelve al crearla (201).
+// - Si ya estaba (por ejemplo, la trajo el polling), no la duplica.
+// - is_owner y my_vote no vienen en la respuesta de creación: la nota es tuya
+//   (puedes borrarla) y aún no la has votado.
+export const insertCreatedNote = (notes, created) => {
+  if (!created || noteId(created) == null) return notes;
+  if (notes.some((n) => noteId(n) === noteId(created))) return notes;
+  return [{ ...created, is_owner: true, my_vote: 0 }, ...notes];
+};

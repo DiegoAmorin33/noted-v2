@@ -31,9 +31,12 @@ const useIsOpen = () =>
     () => isOpen
   );
 
-// Evento que avisa al inicio de que hay una nota nueva (para mostrarla ya
-// como burbuja, sin esperar al siguiente "polling"). En "detail" va la nota
-// que devolvió la API.
+// Evento que avisa al inicio de que hay una nota nueva, sin esperar al
+// siguiente "polling". En "detail" van:
+//   - note: la nota que devolvió la API,
+//   - from: dónde estaba el papel del modal en pantalla (para el vuelo).
+// El inicio (Home.jsx) la hace volar hasta su hueco; en otras páginas no hay
+// nadie escuchando y el modal simplemente se cierra.
 export const NOTE_CREATED_EVENT = "noted:note-created";
 
 // Notas cortas, como un post-it de verdad. Son los mismos límites que comprueba
@@ -146,6 +149,7 @@ export const NewNote = () => {
   const open = useIsOpen();
   const dialogRef = useRef(null);
   const formRef = useRef(null);
+  const paperRef = useRef(null);
   const titleRef = useRef(null);
   const contentRef = useRef(null);
   const tagsRef = useRef(null);
@@ -232,7 +236,10 @@ export const NewNote = () => {
         const created = await response.json().catch(() => null);
         publishedRef.current = true;
         toast.success("¡Nota publicada!");
-        window.dispatchEvent(new CustomEvent(NOTE_CREATED_EVENT, { detail: created }));
+        // Medimos el papel antes de cerrar: es el punto de partida del vuelo.
+        const rect = paperRef.current?.getBoundingClientRect();
+        const from = rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
+        window.dispatchEvent(new CustomEvent(NOTE_CREATED_EVENT, { detail: { note: created, from } }));
         reset();
         close();
       } else {
@@ -273,6 +280,7 @@ export const NewNote = () => {
       <AnimatePresence>
         {open && (
           <motion.div
+            ref={paperRef}
             // Entra girado como un post-it que se coloca y se endereza para
             // escribir cómodo. Con "reducir movimiento", solo el fundido.
             initial={{ opacity: 0, y: 32, rotate: -3, scale: 0.96 }}

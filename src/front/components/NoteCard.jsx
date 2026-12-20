@@ -64,7 +64,7 @@ ActionButton.propTypes = {
 // una ref para sacarla del flujo mientras se anima su salida. En React 18 un
 // componente función solo recibe refs si se envuelve en forwardRef.
 export const NoteCard = React.forwardRef(function NoteCard(
-  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, onVote, onToggleFavorite, onDelete },
+  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, landing = false, onVote, onToggleFavorite, onDelete },
   ref
 ) {
   const id = note.note_id ?? note.id;
@@ -90,12 +90,16 @@ export const NoteCard = React.forwardRef(function NoteCard(
       initial={isNew ? "bubble" : undefined}
       animate={isNew ? "popped" : undefined}
       exit="exit"
+      // data-note-id: el post-it que vuela desde el modal busca aquí su destino.
+      data-note-id={id}
       className="tw:list-none"
       style={{ rotate: tilt }}
       whileHover={{ y: -4, rotate: 0, transition: { duration: 0.2 } }}
     >
+      {/* landing: la nota recién publicada está "en el aire" (FlyingNote).
+          Ocupa su hueco pero no se ve hasta que aterriza la copia. */}
       <article
-        className={`ui-v2 tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
+        className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
           <span className={`tw:rounded-full tw:px-2.5 tw:py-1 tw:text-xs tw:font-semibold tw:tracking-wide ${palette.chip}`}>
@@ -194,6 +198,7 @@ NoteCard.propTypes = {
   userVote: PropTypes.number,
   isFavorite: PropTypes.bool,
   isNew: PropTypes.bool,
+  landing: PropTypes.bool,
   onVote: PropTypes.func,
   onToggleFavorite: PropTypes.func,
   onDelete: PropTypes.func,
