@@ -1,6 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { Link } from "react-router-dom";
+import { Link, useViewTransitionState } from "react-router-dom";
 import { motion } from "motion/react";
 import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
 import ConfirmButton from "../ui/ConfirmButton";
@@ -8,6 +8,7 @@ import { VoteButton } from "../ui/VoteButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
+import { noteTransitionName } from "../lib/viewTransition";
 
 // Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
 //
@@ -82,6 +83,11 @@ export const NoteCard = React.forwardRef(function NoteCard(
       : "Anónimo";
   const authorUsername = !note.is_anonymous && authorData?.username ? authorData.username : null;
   const tilt = TILTS[Number(id) % TILTS.length] || TILTS[index % TILTS.length];
+  const detailPath = `/noteDetail/${id}`;
+  // true mientras dura la transición entre esta tarjeta y su detalle (en los
+  // dos sentidos). Solo entonces le damos nombre de transición: el nombre
+  // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
+  const morphing = useViewTransitionState(detailPath);
 
   return (
     <motion.li
@@ -101,6 +107,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
       {/* landing: la nota recién publicada está "en el aire" (FlyingNote).
           Ocupa su hueco pero no se ve hasta que aterriza la copia. */}
       <article
+        style={morphing ? { viewTransitionName: noteTransitionName(id) } : undefined}
         className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
@@ -127,8 +134,18 @@ export const NoteCard = React.forwardRef(function NoteCard(
         </div>
 
         <h2 className="tw:m-0 tw:line-clamp-2 tw:font-display tw:text-lg tw:font-bold tw:leading-tight">
+          {/* state={{ note }}: el detalle recibe la nota que ya tenemos y
+              la pinta al instante (luego la refresca con la API). Sin esto
+              mostraría primero el esqueleto de carga y la transición no
+              tendría a dónde ir.
+              viewTransition: React Router hace la navegación dentro de
+              document.startViewTransition(), y el navegador anima el post-it
+              desde la tarjeta hasta el detalle. Donde no hay soporte, la
+              página cambia sin animación, como antes. */}
           <Link
-            to={`/noteDetail/${id}`}
+            to={detailPath}
+            state={{ note }}
+            viewTransition
             className={`tw:rounded tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
           >
             {note.title || "Sin título"}
@@ -162,7 +179,9 @@ export const NoteCard = React.forwardRef(function NoteCard(
               <FiThumbsDown size={17} />
             </VoteButton>
             <Link
-              to={`/noteDetail/${id}`}
+              to={detailPath}
+              state={{ note }}
+              viewTransition
               aria-label={`Comentarios (${note.comments_count || 0})`}
               className={`tw:inline-flex tw:min-h-11 tw:items-center tw:gap-1.5 tw:rounded-full tw:px-2 tw:text-sm tw:font-semibold tw:text-current tw:no-underline tw:opacity-80 tw:hover:opacity-100 ${focusRing}`}
             >

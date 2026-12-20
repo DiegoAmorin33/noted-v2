@@ -136,4 +136,41 @@
   html.dark body {
     background-color: var(--tw-color-night-950);
   }
+
+  /* Bootstrap pone scroll-behavior: smooth en :root. Eso hace que TODO
+     window.scrollTo se anime, también el de ScrollRestoration al volver a
+     una página: se veía la página deslizarse hasta su sitio en vez de
+     aparecer ya colocada. Donde sí queremos deslizar (subir al publicar),
+     el código lo pide con scrollTo({ behavior: "smooth" }). */
+  :root {
+    scroll-behavior: auto;
+  }
+}
+
+/*
+ * Transición entre páginas (View Transitions API, la activa React Router con
+ * <Link viewTransition>).
+ * - El post-it que viaja (view-transition-name: note-<id>) usa la misma curva
+ *   que el resto de animaciones (ver ui/motion.js) y dura 350 ms.
+ * - El resto de la página (root) solo hace un fundido corto.
+ * - Con "reducir movimiento" no hay animación: la página cambia sin más.
+ * No va en una @layer: los pseudo-elementos ::view-transition-* no compiten
+ * con Bootstrap ni con Tailwind.
+ */
+::view-transition-group(*) {
+  animation-duration: 350ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
