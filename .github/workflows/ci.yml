@@ -50,7 +50,10 @@ jobs:
           pip-audit -r /tmp/requirements.txt
 
   frontend:
-    name: Frontend (tests + build + npm audit)
+    # El nombre debe coincidir con el check requerido en el ruleset de main:
+    # si se cambia aquí, hay que cambiarlo también allí. Los tests (npm test)
+    # corren dentro de este mismo job.
+    name: Frontend (build + npm audit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
