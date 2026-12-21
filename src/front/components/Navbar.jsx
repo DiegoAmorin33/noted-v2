@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { FiChevronDown, FiEye, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiVolume2, FiVolumeX, FiX } from "react-icons/fi";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { useTheme } from "../hooks/useTheme";
 import NewNote, { openNewNote } from "./NewNote";
 import { endGuest, useGuest } from "../lib/guest";
+import PostItRain from "./PostItRain";
 import { play, toggleSound, unlockAudio, useSoundEnabled } from "../lib/sound";
 import logo from "../assets/img/logo3.png";
 import logoWhite from "../assets/img/logo2.png";
@@ -30,12 +32,51 @@ const dropIn = {
   transition: { duration: 0.18, ease: "easeOut" },
 };
 
+// Cambio de tema con un círculo que se expande desde el botón.
+//
+// Usa la View Transitions API (la misma que la navegación entre una nota y su
+// detalle): el navegador hace una "foto" de la página, cambiamos el tema y
+// luego anima de la foto vieja a la página nueva. Nosotros sustituimos el
+// fundido por defecto por un clip-path circular que crece desde el botón
+// hasta cubrir la pantalla (el radio es la distancia a la esquina más lejana).
+//
+// - flushSync: React pinta el icono nuevo antes de la "foto" final.
+// - La clase theme-switching en <html> quita el fundido normal solo durante
+//   este cambio (ver tailwind.css); la navegación sigue igual.
+// - Sin la API (navegadores antiguos) o con "reducir movimiento", el tema
+//   cambia de golpe, como antes.
+const switchThemeWithCircle = (event, toggleTheme) => {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || reduce) {
+    toggleTheme();
+    return;
+  }
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const root = document.documentElement;
+  root.classList.add("theme-switching");
+  const transition = document.startViewTransition(() => {
+    flushSync(toggleTheme);
+  });
+  transition.ready
+    .then(() => {
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 450, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", pseudoElement: "::view-transition-new(root)" }
+      );
+    })
+    .catch(() => {});
+  transition.finished.finally(() => root.classList.remove("theme-switching"));
+};
+
 // Botón de luna/sol. El icono gira y entra con un pequeño fundido al cambiar.
 const ThemeToggle = () => {
   const { isDark, toggleTheme } = useTheme();
   const label = isDark ? "Activar modo claro" : "Activar modo oscuro";
   return (
-    <button type="button" onClick={toggleTheme} aria-label={label} title={label} className={iconBtn}>
+    <button type="button" onClick={(e) => switchThemeWithCircle(e, toggleTheme)} aria-label={label} title={label} className={iconBtn}>
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={isDark ? "sun" : "moon"}
@@ -50,6 +91,55 @@ const ThemeToggle = () => {
         </motion.span>
       </AnimatePresence>
     </button>
+  );
+};
+
+// Logo de Noted. Al pulsarlo da un saltito, como un post-it que alguien toca:
+// se encoge, rebota y se inclina un poco. Si ya estás en el inicio, además
+// sube suave al principio del tablero (el enlace no haría nada visible).
+//
+// Huevo de Pascua: cinco clics seguidos (sin pararse más de 600 ms entre uno
+// y otro) y cae una lluvia de post-its. Con "reducir movimiento" no hay
+// saltito ni lluvia: el logo solo lleva al inicio.
+const RAIN_CLICKS = 5;
+const RAIN_GAP_MS = 600;
+
+const Logo = () => {
+  const [scope, animate] = useAnimate();
+  const reduce = useReducedMotion();
+  const { pathname } = useLocation();
+  const clicks = useRef({ count: 0, last: 0 });
+  const [raining, setRaining] = useState(false);
+
+  const handleClick = () => {
+    if (pathname === "/") window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+    if (reduce) return;
+    animate(
+      scope.current,
+      { scale: [1, 0.86, 1.08, 1], rotate: [0, -6, 3, 0] },
+      { duration: 0.45, ease: "easeOut" }
+    );
+    const now = Date.now();
+    const c = clicks.current;
+    c.count = now - c.last < RAIN_GAP_MS ? c.count + 1 : 1;
+    c.last = now;
+    if (c.count >= RAIN_CLICKS) {
+      c.count = 0;
+      setRaining(true);
+    }
+  };
+
+  return (
+    <>
+      <Link to="/" onClick={handleClick} aria-label="Noted, ir al inicio" className={`tw:flex tw:rounded-md ${focusRing}`}>
+        {/* Versión de color en claro y blanca en noche */}
+        <span ref={scope} className="tw:flex tw:origin-bottom-left">
+          <img src={logo} alt="" className="tw:h-8 tw:w-auto tw:dark:hidden tw:sm:h-9" />
+          <img src={logoWhite} alt="" className="tw:hidden tw:h-8 tw:w-auto tw:dark:block tw:sm:h-9" />
+        </span>
+      </Link>
+      {raining && <PostItRain onDone={() => setRaining(false)} />}
+    </>
   );
 };
 
@@ -230,11 +320,7 @@ export const Navbar = () => {
     <>
     <header className="ui-v2 tw:sticky tw:top-0 tw:z-40 tw:border-0 tw:border-b tw:border-solid tw:border-slate-200 tw:bg-white/90 tw:font-sans tw:backdrop-blur tw:dark:border-night-800 tw:dark:bg-night-950">
       <div className="tw:mx-auto tw:flex tw:max-w-[1600px] tw:items-center tw:justify-between tw:gap-3 tw:px-4 tw:py-3 tw:sm:px-6">
-        {/* Logo: versión de color en claro y blanca en noche */}
-        <Link to="/" aria-label="Noted, ir al inicio" className={`tw:flex tw:rounded-md ${focusRing}`}>
-          <img src={logo} alt="" className="tw:h-8 tw:w-auto tw:dark:hidden tw:sm:h-9" />
-          <img src={logoWhite} alt="" className="tw:hidden tw:h-8 tw:w-auto tw:dark:block tw:sm:h-9" />
-        </Link>
+        <Logo />
 
         {/* Escritorio */}
         <nav aria-label="Principal" className="tw:hidden tw:items-center tw:gap-2 tw:md:flex">

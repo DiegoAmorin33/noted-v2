@@ -17,6 +17,8 @@ import { EmptyState } from "../ui/EmptyState";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
+import { AnimatedNumber } from "../ui/AnimatedNumber";
+import { spring } from "../ui/motion";
 import { deleteNote, insertCreatedNote } from "../lib/notes";
 import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import { BACKEND_URL } from "../config";
@@ -179,6 +181,9 @@ export const Home = () => {
     if (!loading && !error) saveFeed({ notes, userVotes, visibleCount });
   }, [notes, userVotes, visibleCount, loading, error]);
   const [freshIds, setFreshIds] = useState(() => new Set());
+  // Desde qué posición empiezan las notas de "Cargar más": esas entran en
+  // cascada (NoteCard con moreIndex), igual que la primera carga.
+  const [moreFrom, setMoreFrom] = useState(null);
   const [upToDate, setUpToDate] = useState(false);
   const { pending, check, clearPending } = useNewNotes(notes, !loading && !error);
 
@@ -459,6 +464,7 @@ export const Home = () => {
                       userVote={userVotes[id] || 0}
                       isFavorite={isNoteFavorited(id)}
                       isNew={freshIds.has(id)}
+                      moreIndex={moreFrom != null && index >= moreFrom ? index - moreFrom : undefined}
                       landing={flight?.id === id}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
@@ -474,7 +480,10 @@ export const Home = () => {
             <div className="tw:mt-10 tw:flex tw:justify-center">
               <button
                 type="button"
-                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                onClick={() => {
+                  setMoreFrom(visibleCount);
+                  setVisibleCount((c) => c + PAGE_SIZE);
+                }}
                 className={`${btnPrimary} ${focusRing}`}
               >
                 Cargar más notas
@@ -504,11 +513,15 @@ const NewNotesPill = ({ count, onClick }) => {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const label = scrolled
-    ? "¡Actualiza! Hay notas nuevas"
-    : count === 1
-      ? "1 nota nueva"
-      : `${count} notas nuevas`;
+  // Arriba: "3 notas nuevas", con el número que rueda (AnimatedNumber, el de
+  // los votos) cuando llegan más. Abajo: un texto sin número.
+  const label = scrolled ? (
+    "¡Actualiza! Hay notas nuevas"
+  ) : (
+    <>
+      <AnimatedNumber value={count} /> {count === 1 ? "nota nueva" : "notas nuevas"}
+    </>
+  );
 
   return (
     <div className="tw:pointer-events-none tw:fixed tw:inset-x-0 tw:top-20 tw:z-30 tw:flex tw:justify-center" aria-live="polite">
@@ -520,6 +533,8 @@ const NewNotesPill = ({ count, onClick }) => {
             initial={{ opacity: 0, y: -16, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -16, scale: 0.9 }}
+            // Entra con un rebote: llama la atención sin ser un aviso molesto.
+            transition={spring.bouncy}
             whileTap={{ scale: 0.95 }}
             className={`tw:pointer-events-auto tw:inline-flex tw:h-11 tw:items-center tw:gap-2 tw:rounded-full tw:border-0 tw:bg-brand-700 tw:px-5 tw:text-sm tw:font-semibold tw:text-white tw:shadow-lg tw:cursor-pointer tw:dark:bg-accent-400 tw:dark:text-gray-900 ${focusRing}`}
           >
