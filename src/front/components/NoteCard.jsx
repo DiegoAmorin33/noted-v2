@@ -39,6 +39,8 @@ export const noteCardVariants = {
 };
 
 // Leve giro de cada post-it, siempre el mismo para la misma nota.
+// Giro de la cinta de cada nota, en grados.
+const TAPE_TILTS = [-4, 3, -2, 5, -6, 2];
 const TILTS = [-0.9, 0.6, -0.5, 0.8, -0.7, 0.5];
 
 const focusRing =
@@ -119,6 +121,16 @@ export const NoteCard = React.forwardRef(function NoteCard(
         style={morphing ? { viewTransitionName: noteTransitionName(id) } : undefined}
         className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:relative tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
+        {/* Cinta adhesiva: cada post-it está "pegado" al tablero con un
+            trozo de cinta semitransparente, como el papel del modal de nueva
+            nota. Solo decora: aria-hidden y sin eventos de ratón. Su giro
+            depende del id, así cada nota tiene la cinta un poco distinta
+            pero siempre la misma. */}
+        <span
+          aria-hidden="true"
+          style={{ rotate: `${TAPE_TILTS[Number(id) % TAPE_TILTS.length] || 0}deg` }}
+          className="tw:pointer-events-none tw:absolute tw:-top-2.5 tw:left-1/2 tw:h-5 tw:w-16 tw:-translate-x-1/2 tw:rounded-[2px] tw:bg-amber-50/80 tw:shadow-sm tw:ring-1 tw:ring-black/5 tw:dark:bg-white/20 tw:dark:ring-white/10"
+        />
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
           {/* truncate: una etiqueta larga ("Relaciones amorosas") se corta con
               "…" en vez de partirse en dos líneas; title enseña el nombre entero. */}
