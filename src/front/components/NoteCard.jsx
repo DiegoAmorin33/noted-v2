@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
 import ConfirmButton from "../ui/ConfirmButton";
+import { VoteButton } from "../ui/VoteButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
@@ -34,7 +35,8 @@ const TILTS = [-0.9, 0.6, -0.5, 0.8, -0.7, 0.5];
 const focusRing =
   "tw:outline-none tw:focus-visible:ring-2 tw:focus-visible:ring-brand-500 tw:dark:focus-visible:ring-accent-400";
 
-// Botón de acción pequeño (votos, favorito). "active" lo resalta.
+// Botón de acción pequeño (favorito). "active" lo resalta.
+// Los votos usan ui/VoteButton, el mismo botón que el detalle y los comentarios.
 const ActionButton = ({ active, label, onClick, children }) => (
   <motion.button
     type="button"
@@ -153,14 +155,12 @@ export const NoteCard = React.forwardRef(function NoteCard(
             · <time dateTime={date}>{formatRelative(date)}</time>
           </span>
           <div className="tw:-ml-2 tw:flex tw:flex-wrap tw:items-center">
-            <ActionButton active={userVote === 1} label="Me gusta" onClick={() => onVote?.(id, 1)}>
-              <FiThumbsUp size={17} aria-hidden="true" />
-              <span>{note.positive_votes || 0}</span>
-            </ActionButton>
-            <ActionButton active={userVote === -1} label="No me gusta" onClick={() => onVote?.(id, -1)}>
-              <FiThumbsDown size={17} aria-hidden="true" />
-              <span>{note.negative_votes || 0}</span>
-            </ActionButton>
+            <VoteButton active={userVote === 1} tone="up" label="Me gusta" count={note.positive_votes || 0} onClick={() => onVote?.(id, 1)}>
+              <FiThumbsUp size={17} />
+            </VoteButton>
+            <VoteButton active={userVote === -1} tone="down" label="No me gusta" count={note.negative_votes || 0} onClick={() => onVote?.(id, -1)}>
+              <FiThumbsDown size={17} />
+            </VoteButton>
             <Link
               to={`/noteDetail/${id}`}
               aria-label={`Comentarios (${note.comments_count || 0})`}

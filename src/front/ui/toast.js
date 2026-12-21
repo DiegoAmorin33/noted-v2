@@ -12,9 +12,12 @@ const listeners = new Set();
 
 const emit = () => listeners.forEach((l) => l());
 
-const push = (type, message, duration = 4000) => {
+// action (opcional): { label, onClick } pinta un botón en el aviso, por
+// ejemplo "Deshacer". Los avisos con acción duran más, para dar tiempo a
+// leerlos y pulsarla.
+const push = (type, message, duration = 4000, action = null) => {
   const id = nextId++;
-  toasts = [...toasts, { id, type, message }];
+  toasts = [...toasts, { id, type, message, action }];
   emit();
   setTimeout(() => dismiss(id), duration);
   return id;
@@ -25,10 +28,12 @@ export const dismiss = (id) => {
   emit();
 };
 
+const durationFor = (base, options) => (options?.action ? Math.max(base, 7000) : base);
+
 export const toast = {
-  success: (message) => push("success", message),
-  error: (message) => push("error", message, 6000),
-  info: (message) => push("info", message),
+  success: (message, options) => push("success", message, durationFor(4000, options), options?.action),
+  error: (message, options) => push("error", message, durationFor(6000, options), options?.action),
+  info: (message, options) => push("info", message, durationFor(4000, options), options?.action),
 };
 
 const subscribe = (listener) => {

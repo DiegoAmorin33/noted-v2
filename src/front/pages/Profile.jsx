@@ -9,6 +9,8 @@ import { openNewNote, NOTE_CREATED_EVENT } from "../components/NewNote";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote } from "../lib/notes";
 import { toast } from "../ui/toast";
+import { LoadingButton } from "../ui/LoadingButton";
+import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import ConfirmButton from "../ui/ConfirmButton";
 import { USERNAME_RULES, usernameError } from "../lib/usernames";
 import {
@@ -253,8 +255,7 @@ const Profile = () => {
   const toggleFavorite = async (note) => {
     const id = note.note_id ?? note.id;
     try {
-      if (isFavorite(id)) await actions.removeFavorite(id);
-      else await actions.addFavorite(id);
+      await toggleFavoriteNote(actions, id, isFavorite(id));
     } catch {
       toast.error("No se pudo actualizar favoritos.");
     }
@@ -360,9 +361,9 @@ const Profile = () => {
                       autoFocus
                     />
                   </div>
-                  <button type="submit" className={btnPrimary} disabled={savingName}>
-                    {savingName ? "Guardando…" : "Guardar"}
-                  </button>
+                  <LoadingButton type="submit" className={btnPrimary} loading={savingName} loadingText="Guardando…">
+                    Guardar
+                  </LoadingButton>
                   <button type="button" className={btnGhost} onClick={cancelUsername}>Cancelar</button>
                 </div>
                 <p id="username-hint" role={nameError ? "alert" : undefined} className={`tw:mt-1 tw:mb-0 tw:text-xs ${nameError ? "tw:text-red-700 tw:dark:text-red-300" : "tw:text-gray-600 tw:dark:text-gray-400"}`}>
@@ -392,9 +393,9 @@ const Profile = () => {
                   autoFocus
                 />
                 <div className="tw:mt-3 tw:flex tw:flex-wrap tw:items-center tw:gap-2">
-                  <button type="submit" className={btnPrimary} disabled={savingBio}>
-                    {savingBio ? "Guardando…" : "Guardar"}
-                  </button>
+                  <LoadingButton type="submit" className={btnPrimary} loading={savingBio} loadingText="Guardando…">
+                    Guardar
+                  </LoadingButton>
                   <button type="button" className={btnGhost} onClick={cancelBio}>Cancelar</button>
                   <span className="tw:ml-auto tw:text-xs tw:text-gray-500 tw:dark:text-gray-400">{bio.length}/{BIO_MAX}</span>
                 </div>

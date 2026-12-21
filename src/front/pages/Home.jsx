@@ -12,6 +12,7 @@ import { toast } from "../ui/toast";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote, insertCreatedNote } from "../lib/notes";
+import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -140,10 +141,10 @@ export const Home = () => {
 
     const noteId = note.note_id || note.id;
 
-    if (isNoteFavorited(noteId)) {
-      await actions.removeFavorite(noteId);
-    } else {
-      await actions.addFavorite(noteId);
+    try {
+      await toggleFavoriteNote(actions, noteId, isNoteFavorited(noteId));
+    } catch {
+      toast.error("No se pudo actualizar favoritos.");
     }
   };
 
