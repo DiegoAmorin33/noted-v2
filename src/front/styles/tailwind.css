@@ -208,3 +208,15 @@ html.theme-switching::view-transition-new(root) {
     transform: translateY(-6px);
   }
 }
+
+/* Fondo del tablero (Inicio): una cuadrícula de puntos muy suave, como un
+   corcho o un cuaderno de puntos, para que los post-its parezcan pegados
+   sobre algo y no flotando en blanco. Los puntos son un degradado radial
+   repetido cada 22 px: no hace falta ninguna imagen. */
+.board-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgb(15 23 42 / 0.09) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+html.dark .board-dots {
+  background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0);
+}
