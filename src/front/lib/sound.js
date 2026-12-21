@@ -135,6 +135,9 @@ const tone = ({ at, duration, from, to = from, peak, attack = 0.005, type = "sin
 
 // ---------- Los sonidos ----------
 
+const PENCIL_FREQS = [5200, 4300, 6100, 4800, 5600, 3900];
+let pencilStep = 0;
+
 const SOUNDS = {
   // Papel que se despega: ruido que "raspa" con el filtro subiendo de grave
   // a agudo (como la tira de un post-it al levantarse), con pequeños tirones
@@ -212,6 +215,22 @@ const SOUNDS = {
   tick: (t) => {
     tone({ at: t, duration: 0.025, from: 2200, to: 1600, peak: 0.12, attack: 0.001, type: "triangle" });
   },
+  // Escribir en el post-it: el roce de un lápiz. Un "sss" agudo y cortísimo.
+  // Cada letra usa una frecuencia distinta de una lista fija (pencilStep)
+  // para que no suene como una metralleta del mismo sonido.
+  pencil: (t) => {
+    const freq = PENCIL_FREQS[pencilStep++ % PENCIL_FREQS.length];
+    noiseBurst({ at: t, duration: 0.03, type: "bandpass", from: freq, to: freq * 0.8, q: 3, peak: 0.55, attack: 0.004 });
+  },
+  // Borrar letras: una goma, más grave y algo más larga que el lápiz.
+  eraser: (t) => {
+    noiseBurst({ at: t, duration: 0.06, type: "lowpass", from: 1400, to: 500, peak: 0.45, attack: 0.008 });
+  },
+  // Llegar al máximo de caracteres: un "toc" suave, como chocar con el
+  // borde del papel. Avisa sin regañar (no es un error).
+  limit: (t) => {
+    tone({ at: t, duration: 0.09, from: 300, to: 220, peak: 0.28, attack: 0.003, type: "triangle" });
+  },
   // Cambiar el tema: el "clac" de un interruptor (un golpe grave y un clic).
   toggle: (t) => {
     noiseBurst({ at: t, duration: 0.025, type: "highpass", from: 3000, peak: 0.5, attack: 0.001 });
@@ -251,7 +270,9 @@ const vibrate = (name) => {
 export const SOUND_NAMES = Object.keys(SOUNDS);
 
 // Cuánto tiempo mínimo entre dos veces del mismo sonido (ms).
-const MIN_GAP_MS = { incoming: 30000 };
+// Lápiz y goma: como mucho uno cada 45 ms, aunque escribas muy rápido o
+// mantengas pulsada una tecla.
+const MIN_GAP_MS = { incoming: 30000, pencil: 45, eraser: 45 };
 const lastPlayed = {};
 
 // Reproduce un sonido por su nombre. Devuelve true si sonó.
