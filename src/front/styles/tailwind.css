@@ -174,3 +174,15 @@
     animation: none !important;
   }
 }
+
+/* El post-it de las pantallas vacías (ui/EmptyState.jsx) sube y baja muy
+   despacio. Solo con motion-safe: con "reducir movimiento" se queda quieto. */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}

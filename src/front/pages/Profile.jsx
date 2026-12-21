@@ -9,6 +9,7 @@ import { openNewNote, NOTE_CREATED_EVENT } from "../components/NewNote";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote } from "../lib/notes";
 import { toast } from "../ui/toast";
+import { EmptyState } from "../ui/EmptyState";
 import { LoadingButton } from "../ui/LoadingButton";
 import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import ConfirmButton from "../ui/ConfirmButton";
@@ -434,11 +435,14 @@ const Profile = () => {
           </div>
 
           {notes.length === 0 ? (
-            <div className="tw:flex tw:flex-col tw:items-center tw:gap-3 tw:py-14 tw:text-center">
-              <div aria-hidden="true" className="tw:size-20 tw:-rotate-3 tw:rounded-note tw:bg-note-green-paper tw:shadow-md tw:dark:bg-note-green-paper-night" />
-              <p className="tw:m-0 tw:font-semibold">Aún no has publicado notas</p>
-              <p className="tw:m-0 tw:text-gray-600 tw:dark:text-gray-300">¡Escribe la primera y compártela con la comunidad!</p>
-            </div>
+            <EmptyState
+              glyph="pencil"
+              color="green"
+              titleAs="h3"
+              title="Aún no has publicado notas"
+              text="¡Escribe la primera y compártela con la comunidad!"
+              action={<button type="button" className={btnPrimary} onClick={openNewNote}>Escribir mi primera nota</button>}
+            />
           ) : (
             <motion.ul layout className={gridClass}>
               <AnimatePresence mode="popLayout">

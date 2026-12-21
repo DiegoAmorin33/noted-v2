@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { openShortcutsHelp } from "../lib/shortcuts";
 
 const linkClass =
   "tw:inline-flex tw:items-center tw:h-9 tw:rounded-md tw:px-1 tw:no-underline tw:text-gray-600 tw:hover:text-brand-700 tw:dark:text-gray-300 tw:dark:hover:text-white tw:outline-none tw:focus-visible:ring-2 tw:focus-visible:ring-brand-500 tw:dark:focus-visible:ring-accent-400";
@@ -17,6 +18,12 @@ export const Footer = () => (
           <Link to="/" className={linkClass}>Inicio</Link>
           <Link to="/contact" className={linkClass}>Contacto</Link>
           <Link to="/about" className={linkClass}>Sobre nosotros</Link>
+          {/* La lista de atajos también se abre desde aquí: así sigue al
+              alcance aunque se desactiven los atajos de una tecla. Solo en
+              pantallas grandes, donde suele haber teclado físico. */}
+          <button type="button" onClick={openShortcutsHelp} className={`${linkClass.replace("tw:inline-flex", "tw:hidden tw:md:inline-flex")} tw:cursor-pointer tw:border-0 tw:bg-transparent`}>
+            Atajos
+          </button>
         </nav>
       </div>
     </footer>
