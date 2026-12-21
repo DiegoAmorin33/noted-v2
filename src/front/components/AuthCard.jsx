@@ -39,6 +39,9 @@ AuthCard.propTypes = {
 // Separador "o continúa con" + botón de Google (en su tema claro u oscuro).
 export const GoogleSection = ({ onSuccess, onError, text = "continue_with" }) => {
   const { theme } = useTheme();
+  // Sin Client ID configurado el botón de Google no puede funcionar: mejor no
+  // enseñarlo que mostrar un error de Google al pulsarlo.
+  if (!import.meta.env.VITE_GOOGLE_CLIENT_ID) return null;
   return (
     <>
       <div className="tw:my-6 tw:flex tw:items-center tw:gap-3 tw:text-xs tw:font-semibold tw:tracking-wide tw:text-gray-500 tw:uppercase tw:dark:text-gray-400">

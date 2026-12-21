@@ -17,7 +17,9 @@ installSessionInterceptor();
 applyTheme(getInitialTheme());
 followSystemTheme();
 
-const GOOGLE_CLIENT_ID = "413075624594-02qpect45v5o3uarjnkr42ldob11s4lk.apps.googleusercontent.com";
+// Client ID público de Google (no es secreto). Vite lo mete en el código al
+// compilar, así que en Vercel hay que volver a desplegar si se cambia.
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 const Main = () => {
     return (
