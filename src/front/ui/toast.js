@@ -15,11 +15,15 @@ const emit = () => listeners.forEach((l) => l());
 // action (opcional): { label, onClick } pinta un botón en el aviso, por
 // ejemplo "Deshacer". Los avisos con acción duran más, para dar tiempo a
 // leerlos y pulsarla.
+//
+// El tiempo lo cuenta el propio aviso en pantalla (Toaster): así se puede
+// pausar mientras pasas el ratón por encima o tienes el foco dentro (por
+// ejemplo, a punto de pulsar "Deshacer"). WCAG 2.2.1 pide que lo que
+// desaparece solo se pueda pausar o alargar.
 const push = (type, message, duration = 4000, action = null) => {
   const id = nextId++;
-  toasts = [...toasts, { id, type, message, action }];
+  toasts = [...toasts, { id, type, message, action, duration }];
   emit();
-  setTimeout(() => dismiss(id), duration);
   return id;
 };
 

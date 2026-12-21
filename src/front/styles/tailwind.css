@@ -167,6 +167,28 @@
   animation-duration: 200ms;
 }
 
+/* Barra de tiempo de los avisos (ui/Toaster.jsx): se vacía de izquierda a
+   derecha. La duración y la pausa las pone el componente en style. */
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.toast-progress {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* Cambio de tema (Navbar.jsx): en vez del fundido, la página nueva aparece
+   dentro de un círculo que crece desde el botón de la luna. El círculo lo
+   anima JavaScript; aquí solo quitamos el fundido y la mezcla de colores
+   mientras dura ese cambio (la clase solo está puesta durante él). */
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

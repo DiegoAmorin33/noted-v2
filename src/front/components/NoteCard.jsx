@@ -28,6 +28,14 @@ export const noteCardVariants = {
   // pequeña con un muelle) y las demás se apartan gracias a "layout".
   bubble: { opacity: 0, scale: 0.2 },
   popped: { opacity: 1, scale: 1, transition: { type: "spring", stiffness: 260, damping: 18 } },
+  // Notas de "Cargar más": la lista ya hizo su cascada al principio, así que
+  // cada una lleva su propio retraso según su puesto en la tanda nueva (como
+  // mucho 12 pasos, para que la última no tarde demasiado).
+  more: (i) => ({
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1], delay: Math.min(i, 12) * 0.03 },
+  }),
 };
 
 // Leve giro de cada post-it, siempre el mismo para la misma nota.
@@ -67,7 +75,7 @@ ActionButton.propTypes = {
 // una ref para sacarla del flujo mientras se anima su salida. En React 18 un
 // componente función solo recibe refs si se envuelve en forwardRef.
 export const NoteCard = React.forwardRef(function NoteCard(
-  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, landing = false, onVote, onToggleFavorite, onDelete },
+  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, landing = false, moreIndex, onVote, onToggleFavorite, onDelete },
   ref
 ) {
   const id = note.note_id ?? note.id;
@@ -95,8 +103,9 @@ export const NoteCard = React.forwardRef(function NoteCard(
       layout
       variants={noteCardVariants}
       // Las notas nuevas no esperan a la lista: se animan solas como burbuja.
-      initial={isNew ? "bubble" : undefined}
-      animate={isNew ? "popped" : undefined}
+      initial={isNew ? "bubble" : moreIndex != null ? "hidden" : undefined}
+      animate={isNew ? "popped" : moreIndex != null ? "more" : undefined}
+      custom={moreIndex}
       exit="exit"
       // data-note-id: el post-it que vuela desde el modal busca aquí su destino.
       data-note-id={id}
@@ -214,6 +223,8 @@ export const NoteCard = React.forwardRef(function NoteCard(
 NoteCard.propTypes = {
   note: PropTypes.object.isRequired,
   index: PropTypes.number,
+  // Puesto dentro de la tanda de "Cargar más" (si es de esa tanda).
+  moreIndex: PropTypes.number,
   userVote: PropTypes.number,
   isFavorite: PropTypes.bool,
   isNew: PropTypes.bool,
