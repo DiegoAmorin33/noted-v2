@@ -11,7 +11,8 @@ import { focusRing } from "./styles";
 //
 // variant:
 //   "paper": sobre el papel del post-it (tarjetas). Discreto.
-//   "solid": botón relleno verde/rojo al estar activo (detalle, comentarios).
+//   "solid": botón relleno verde/rojo al estar activo (detalle de la nota).
+//   "ghost": sin fondo, verde/rojo suave al estar activo (comentarios).
 //
 // aria-pressed dice si ya votaste: el lector de pantalla anuncia "Me gusta,
 // botón, presionado".
@@ -43,6 +44,16 @@ const STYLES = {
     on: "tw:bg-white/80 tw:text-brand-700 tw:dark:bg-white/15 tw:dark:text-white",
     off: "tw:bg-transparent tw:text-current tw:opacity-80 tw:hover:opacity-100 tw:hover:bg-white/50 tw:dark:hover:bg-white/10",
   },
+  // Comentarios: sin fondo hasta que pasas el ratón, para que los botones no
+  // pesen más que la propia burbuja. Activo = color verde/rojo suave.
+  ghost: {
+    base: "tw:px-2",
+    on: {
+      up: "tw:bg-green-50 tw:text-green-800 tw:dark:bg-green-400/15 tw:dark:text-green-300",
+      down: "tw:bg-red-50 tw:text-red-800 tw:dark:bg-red-400/15 tw:dark:text-red-300",
+    },
+    off: "tw:bg-transparent tw:text-gray-600 tw:hover:bg-black/5 tw:hover:text-gray-900 tw:dark:text-gray-400 tw:dark:hover:bg-white/10 tw:dark:hover:text-gray-100",
+  },
   solid: {
     base: "tw:px-3",
     on: {
@@ -70,7 +81,7 @@ export const VoteButton = ({ active = false, tone = "up", label, count, onClick,
   }, [active, tone, reduce]);
 
   const style = STYLES[variant];
-  const stateClass = active ? (variant === "solid" ? style.on[tone] : style.on) : style.off;
+  const stateClass = active ? (typeof style.on === "string" ? style.on : style.on[tone]) : style.off;
 
   return (
     <motion.button
@@ -111,7 +122,7 @@ VoteButton.propTypes = {
   label: PropTypes.string.isRequired,
   count: PropTypes.number,
   onClick: PropTypes.func,
-  variant: PropTypes.oneOf(["paper", "solid"]),
+  variant: PropTypes.oneOf(["paper", "ghost", "solid"]),
   children: PropTypes.node,
 };
 

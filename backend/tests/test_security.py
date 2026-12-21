@@ -368,3 +368,17 @@ def test_database_rejects_long_note_written_without_the_api(user):
     with pytest.raises(IntegrityError):
         make_note(user, title="x" * 31)
     db.session.rollback()
+
+
+def test_comments_include_their_vote_counts(client, user, auth_headers):
+    note = make_note(user)
+    created = client.post(f"/api/notes/{note.note_id}/comments",
+                          json={"content": "hola"}, headers=auth_headers).get_json()
+    assert created["positive_votes"] == 0 and created["negative_votes"] == 0
+
+    client.post("/api/vote", json={"comment_id": created["comment_id"], "vote_type": 1},
+                headers=auth_headers)
+
+    comments = client.get(f"/api/notes/{note.note_id}/comments").get_json()
+    assert comments[0]["positive_votes"] == 1
+    assert comments[0]["negative_votes"] == 0
