@@ -6,6 +6,7 @@ import { FiArrowLeft, FiEdit2, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-
 import { BACKEND_URL } from "../config";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
+import { play } from "../lib/sound";
 import { COMMENT_SORTS, insertCreatedComment, sortComments } from "../lib/comments";
 import { profilePath } from "../lib/usernames";
 import { noteTransitionName } from "../lib/viewTransition";
@@ -256,6 +257,7 @@ const NoteDetail = () => {
         // aparecer, y el lector de pantalla oye el aviso de abajo.
         const created = await response.json();
         setComments((prev) => insertCreatedComment(prev, created));
+        play("comment");
         setCommentText("");
         setAnnounce("Comentario publicado.");
       } else {

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { spring } from "./motion";
 import { focusRing } from "./styles";
+import { play } from "../lib/sound";
 
 // Botón de voto único para toda la app: tarjetas del tablero, detalle de la
 // nota y comentarios. Antes había tres versiones con detalles distintos;
@@ -73,8 +74,11 @@ export const VoteButton = ({ active = false, tone = "up", label, count, onClick,
   // El destello sale solo cuando TÚ activas el "me gusta" (no al cargar la
   // página con un voto ya hecho, ni si la API falla y el voto vuelve atrás).
   useEffect(() => {
-    if (clicked.current && active && !wasActive.current && tone === "up" && !reduce) {
-      setBurst((n) => n + 1);
+    if (clicked.current && active && !wasActive.current && tone === "up") {
+      // El "pop" suena aunque se pida reducir movimiento: es sonido, no
+      // movimiento (y se silencia con su propio botón). Quitar el voto no suena.
+      play("like");
+      if (!reduce) setBurst((n) => n + 1);
     }
     clicked.current = false;
     wasActive.current = active;

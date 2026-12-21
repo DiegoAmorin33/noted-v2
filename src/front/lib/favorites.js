@@ -1,4 +1,5 @@
 import { toast } from "../ui/toast";
+import { play } from "./sound";
 
 // Guardar o quitar una nota de favoritos, igual en todas las páginas.
 //
@@ -10,8 +11,11 @@ import { toast } from "../ui/toast";
 // refresh: la página de Favoritos pinta las notas guardadas desde el store;
 // al deshacer hay que volver a pedirlas para tener la nota completa.
 export const toggleFavorite = async (actions, noteId, isFavorite, { refresh = false } = {}) => {
+  // Los sonidos van después del await: si la API falla, no suena el de éxito
+  // (sonará el de error con el aviso que pone quien llama).
   if (!isFavorite) {
     await actions.addFavorite(noteId);
+    play("favorite");
     return;
   }
   await actions.removeFavorite(noteId);
@@ -21,6 +25,7 @@ export const toggleFavorite = async (actions, noteId, isFavorite, { refresh = fa
       onClick: async () => {
         try {
           await actions.addFavorite(noteId);
+          play("undo");
           if (refresh) await actions.getFavorites();
         } catch {
           toast.error("No se pudo volver a guardar en favoritos.");

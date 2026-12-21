@@ -165,6 +165,28 @@ const SOUNDS = {
     tone({ at: t, duration: 0.14, from: 660, peak: 0.25, attack: 0.01 });
     tone({ at: t + 0.1, duration: 0.18, from: 880, peak: 0.25, attack: 0.01 });
   },
+  // Me gusta: un "pop" agudo y muy corto (un tono que sube de golpe).
+  like: (t) => {
+    tone({ at: t, duration: 0.07, from: 600, to: 1300, peak: 0.35, attack: 0.003 });
+  },
+  // Guardar en favoritos: un "clic" brillante de dos notas que suben.
+  favorite: (t) => {
+    tone({ at: t, duration: 0.06, from: 1320, peak: 0.18, attack: 0.002, type: "triangle" });
+    tone({ at: t + 0.05, duration: 0.09, from: 1760, peak: 0.18, attack: 0.002, type: "triangle" });
+  },
+  // Deshacer: el de favoritos al revés (de agudo a grave).
+  undo: (t) => {
+    tone({ at: t, duration: 0.06, from: 1760, peak: 0.18, attack: 0.002, type: "triangle" });
+    tone({ at: t + 0.05, duration: 0.09, from: 1320, peak: 0.18, attack: 0.002, type: "triangle" });
+  },
+  // Comentario enviado: un "blip" como el de un chat.
+  comment: (t) => {
+    tone({ at: t, duration: 0.09, from: 900, to: 1400, peak: 0.25, attack: 0.004 });
+  },
+  // Error: un tono grave y suave que baja un poco. Nunca con los avisos de éxito.
+  error: (t) => {
+    tone({ at: t, duration: 0.22, from: 220, to: 170, peak: 0.3, attack: 0.01, type: "triangle" });
+  },
 };
 
 export const SOUND_NAMES = Object.keys(SOUNDS);
