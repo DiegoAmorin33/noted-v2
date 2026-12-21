@@ -10,12 +10,17 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import { MotionConfig } from 'motion/react';
 import { installSessionInterceptor } from './session';
 import { applyTheme, followSystemTheme, getInitialTheme } from './hooks/useTheme';
+import { installAudioUnlock } from './lib/sound';
 
 installSessionInterceptor();
 
 // El tema se aplica antes de pintar la app para que no parpadee en claro.
 applyTheme(getInitialTheme());
 followSystemTheme();
+
+// El navegador solo deja sonar la página tras un clic o una tecla: el audio
+// se prepara en ese primer gesto (ver lib/sound.js).
+installAudioUnlock();
 
 // Client ID público de Google (no es secreto). Vite lo mete en el código al
 // compilar, así que en Vercel hay que volver a desplegar si se cambia.

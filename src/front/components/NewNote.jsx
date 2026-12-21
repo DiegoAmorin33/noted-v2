@@ -12,6 +12,7 @@ import { btnGhost, btnPrimary, focusRing, iconBtn } from "../ui/styles";
 import { toast } from "../ui/toast";
 import { LoadingButton } from "../ui/LoadingButton";
 import { SUBMIT_SHORTCUT, SUBMIT_SHORTCUT_ARIA, isSubmitShortcut } from "../lib/keys";
+import { play } from "../lib/sound";
 
 // ---------- Abrir y cerrar desde cualquier parte ----------
 // Un pequeño "store" (como el del tema): el botón de la barra llama a
@@ -238,7 +239,14 @@ export const NewNote = () => {
         // Medimos el papel antes de cerrar: es el punto de partida del vuelo.
         const rect = paperRef.current?.getBoundingClientRect();
         const from = rect ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height } : null;
-        window.dispatchEvent(new CustomEvent(NOTE_CREATED_EVENT, { detail: { note: created, from } }));
+        // Sonido: el papel se despega al salir del modal...
+        play("peel");
+        // ...y hace "ploc" al pegarse. Si el inicio está abierto, se encarga él
+        // (lo suena al final del vuelo) y lo indica con preventDefault(). En
+        // otra página no hay vuelo: suena justo después.
+        const event = new CustomEvent(NOTE_CREATED_EVENT, { detail: { note: created, from }, cancelable: true });
+        window.dispatchEvent(event);
+        if (!event.defaultPrevented) play("stick", { delayMs: 200 });
         reset();
         close();
       } else {

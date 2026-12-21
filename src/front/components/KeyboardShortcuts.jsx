@@ -7,6 +7,7 @@ import {
   SEARCH_INPUT_ID, SHORTCUTS, closeShortcutsHelp, openShortcutsHelp, setShortcutsEnabled, shortcutsEnabled, shouldIgnoreKey,
   useShortcutsEnabled, useShortcutsHelpOpen,
 } from "../lib/shortcuts";
+import { play, setSoundEnabled, soundEnabled, unlockAudio } from "../lib/sound";
 import { toast } from "../ui/toast";
 import { headingClass, iconBtn } from "../ui/styles";
 
@@ -35,6 +36,16 @@ export const KeyboardShortcuts = () => {
         const input = document.getElementById(SEARCH_INPUT_ID);
         if (input) input.focus();
         else navigate("/", { state: { focusSearch: true } });
+      } else if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        const on = !soundEnabled();
+        setSoundEnabled(on);
+        // Con un aviso, porque con el teclado no se ve el botón del altavoz.
+        toast.info(on ? "Sonidos activados." : "Sonidos silenciados.");
+        if (on) {
+          unlockAudio();
+          play("stick");
+        }
       } else if (e.key === "?") {
         e.preventDefault();
         openShortcutsHelp();
@@ -90,7 +101,7 @@ export const KeyboardShortcuts = () => {
             onChange={(e) => setShortcutsEnabled(e.target.checked)}
           />
           <span>
-            <span className="tw:block tw:font-semibold">Atajos de una tecla (N, / y ?)</span>
+            <span className="tw:block tw:font-semibold">Atajos de una tecla (N, /, M y ?)</span>
             <span className="tw:text-gray-600 tw:dark:text-gray-400">Desactívalos si usas control por voz o se te activan sin querer. Esta lista sigue disponible en el pie de página.</span>
           </span>
         </label>
