@@ -220,3 +220,67 @@ html.theme-switching::view-transition-new(root) {
 html.dark .board-dots {
   background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.07) 1px, transparent 0);
 }
+
+/* ---------- Cinta washi de los post-its ----------
+   Cada nota se pega con una tira arriba o con dos tiras en las esquinas
+   (lib/tape.js decide cuál, según el id). El estampado es CSS puro, sin
+   imágenes: rayas, lunares o cuadritos sobre el color --tape. El borde
+   rasgado en zigzag es un clip-path. */
+.tape {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.92;
+  clip-path: polygon(100% 0, 95% 20%, 100% 40%, 95% 60%, 100% 80%, 95% 100%, 5% 100%, 0 80%, 5% 60%, 0 40%, 5% 20%, 0 0);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+}
+:is(.tape, .tape-roll)[data-color="blue"]    { --tape: #f08a6c; }
+:is(.tape, .tape-roll)[data-color="orange"]  { --tape: #34b3a5; }
+:is(.tape, .tape-roll)[data-color="green"]   { --tape: #ec7aa8; }
+:is(.tape, .tape-roll)[data-color="rose"]    { --tape: #55bd86; }
+:is(.tape, .tape-roll)[data-color="default"] { --tape: #e3ad45; }
+html.dark :is(.tape, .tape-roll)[data-color="blue"]    { --tape: #f4a38a; }
+html.dark :is(.tape, .tape-roll)[data-color="orange"]  { --tape: #5fd0c2; }
+html.dark :is(.tape, .tape-roll)[data-color="green"]   { --tape: #f39bc0; }
+html.dark :is(.tape, .tape-roll)[data-color="rose"]    { --tape: #7fd9a3; }
+html.dark :is(.tape, .tape-roll)[data-color="default"] { --tape: #f0c66e; }
+
+.tape-rayas {
+  background: repeating-linear-gradient(-45deg, var(--tape) 0 6px, color-mix(in srgb, var(--tape) 55%, #fff) 6px 12px);
+}
+.tape-puntos {
+  background: radial-gradient(circle, rgb(255 255 255 / 0.75) 0 1.6px, transparent 2.2px) 0 0 / 8px 8px, var(--tape);
+}
+.tape-cuadros {
+  background:
+    linear-gradient(90deg, rgb(255 255 255 / 0.35) 50%, transparent 0) 0 0 / 10px 10px,
+    linear-gradient(rgb(255 255 255 / 0.35) 50%, transparent 0) 0 0 / 10px 10px,
+    var(--tape);
+}
+
+/* Tira arriba, centrada. */
+.tape-strip { top: -11px; left: 50%; width: 88px; height: 22px; translate: -50% 0; }
+/* Dos tiras cruzando las esquinas de arriba, como en un álbum de fotos. */
+.tape-corner { top: 4px; width: 64px; height: 18px; z-index: 2; }
+.tape-corner-left  { left: -16px; rotate: -38deg; }
+.tape-corner-right { right: -16px; rotate: 38deg; }
+
+/* El rollo que pone la tira, visto desde arriba: un cilindro con el mismo
+   estampado y una capa de luz y sombra encima. Solo existe mientras anima. */
+.tape-roll {
+  position: absolute;
+  pointer-events: none;
+  z-index: 3;
+  top: -16px;
+  left: calc(50% - 44px - 15px);
+  width: 30px;
+  height: 32px;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 8px 14px -4px rgb(0 0 0 / 0.55);
+}
+.tape-roll::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.45) 35%, rgb(255 255 255 / 0) 55%, rgb(0 0 0 / 0.4));
+}

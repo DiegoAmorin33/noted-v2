@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Link, useViewTransitionState } from "react-router-dom";
 import { motion, useAnimate } from "motion/react";
@@ -9,6 +9,8 @@ import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
 import { noteTransitionName } from "../lib/viewTransition";
+import { getTapeStyle } from "../lib/tape";
+import { popCorners, rollTape } from "../lib/tapeAnimation";
 
 // Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
 //
@@ -39,23 +41,6 @@ export const noteCardVariants = {
 };
 
 // Leve giro de cada post-it, siempre el mismo para la misma nota.
-// Giro de la cinta de cada nota, en grados.
-const TAPE_TILTS = [-4, 3, -2, 5, -6, 2];
-
-// Cómo llega la cinta a una nota recién pegada: baja desde arriba algo
-// más grande y girada (como si la trajera la mano), toca el papel, se
-// aplasta un poco al presionarla y se queda en su sitio.
-// Motion mueve "transform"; el giro fijo de cada cinta va en la propiedad
-// CSS "rotate", que se suma aparte. Por eso aquí el giro es relativo y
-// termina en 0.
-const TAPE_ARRIVAL = {
-  opacity: [0, 1, 1, 1],
-  y: [-40, 2, 0, 0],
-  scaleX: [1.3, 1.08, 1.04, 1],
-  scaleY: [1.3, 0.86, 1.04, 1],
-  rotate: [16, -2, 0, 0],
-};
-const TAPE_TIMING = { duration: 0.6, times: [0, 0.55, 0.8, 1], ease: "easeOut" };
 const TILTS = [-0.9, 0.6, -0.5, 0.8, -0.7, 0.5];
 
 const focusRing =
@@ -114,31 +99,59 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
   const morphing = useViewTransitionState(detailPath);
 
-  // Cinta de una nota nueva: primero aparece la nota y después llega la
-  // cinta y se pega. "landing" es true mientras la nota vuela desde el modal;
-  // cuando pasa a false, la nota ya está en su sitio y entra la cinta.
-  // isNew son las notas que entran con el "pop" (sin vuelo): la cinta
-  // espera a que termine el pop.
-  // useLayoutEffect (y no useEffect) para esconder la cinta antes de que el
-  // navegador pinte: si no, se vería un instante en su sitio y luego saltaría.
-  const tapeTilt = TAPE_TILTS[Number(id) % TAPE_TILTS.length] || 0;
-  const [tape, animateTape] = useAnimate();
+  // ---------- La cinta ----------
+  // Cada nota lleva una tira arriba o dos en las esquinas (lib/tape.js).
+  // En una nota recién publicada, primero aparece la nota y después se pega
+  // la cinta: la tira la pone un rollo que rueda; las esquinas entran con
+  // un "pop". "landing" es true mientras la nota vuela desde el modal;
+  // isNew son las notas que entran con el "pop" de burbuja (sin vuelo).
+  const tape = getTapeStyle(id);
+  const [paper, animateTape] = useAnimate();
+  const stripRef = useRef(null);
+  const cornerRefs = [useRef(null), useRef(null)];
+  const rollRef = useRef(null);
   const flew = useRef(landing);
   const taped = useRef(false);
+  // El rollo solo existe en la página mientras anima.
+  const [taping, setTaping] = useState(false);
+
+  // useLayoutEffect (y no useEffect) para esconder la cinta antes de que el
+  // navegador pinte: si no, se vería un instante en su sitio y luego saltaría.
   useLayoutEffect(() => {
     if (landing) {
       flew.current = true;
       return;
     }
-    if (taped.current || !(flew.current || isNew) || !tape.current) return;
+    if (taped.current || !(flew.current || isNew)) return;
     taped.current = true;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    tape.current.style.opacity = "0";
-    animateTape(tape.current, TAPE_ARRIVAL, {
-      ...TAPE_TIMING,
-      delay: flew.current ? 0.1 : 0.45,
-    });
-  }, [landing, isNew, animateTape, tape]);
+    [stripRef, ...cornerRefs].forEach((r) => r.current && (r.current.style.opacity = "0"));
+    setTaping(true);
+    // cornerRefs es un array nuevo en cada render, pero sus refs no cambian.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing, isNew]);
+
+  // Ya con el rollo en la página, lanzamos la animación. Si la nota entró
+  // con el pop de burbuja, esperamos a que termine.
+  useEffect(() => {
+    if (!taping) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const note = paper.current;
+      if (!note) return;
+      try {
+        if (tape.kind === "strip") await rollTape(animateTape, { note, strip: stripRef.current, roll: rollRef.current });
+        else await popCorners(animateTape, { note, corners: cornerRefs.map((r) => r.current) });
+      } finally {
+        if (!cancelled) setTaping(false);
+      }
+    }, flew.current ? 80 : 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taping]);
 
   return (
     <motion.li
@@ -159,20 +172,23 @@ export const NoteCard = React.forwardRef(function NoteCard(
       {/* landing: la nota recién publicada está "en el aire" (FlyingNote).
           Ocupa su hueco pero no se ve hasta que aterriza la copia. */}
       <article
+        ref={paper}
         style={morphing ? { viewTransitionName: noteTransitionName(id) } : undefined}
         className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:relative tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
-        {/* Cinta adhesiva: cada post-it está "pegado" al tablero con un
-            trozo de cinta semitransparente, como el papel del modal de nueva
-            nota. Solo decora: aria-hidden y sin eventos de ratón. Su giro
-            depende del id, así cada nota tiene la cinta un poco distinta
-            pero siempre la misma. */}
-        <span
-          ref={tape}
-          aria-hidden="true"
-          style={{ rotate: `${tapeTilt}deg` }}
-          className="tw:pointer-events-none tw:absolute tw:-top-2.5 tw:left-1/2 tw:h-5 tw:w-16 tw:-translate-x-1/2 tw:rounded-[2px] tw:bg-amber-50/80 tw:shadow-sm tw:ring-1 tw:ring-black/5 tw:dark:bg-white/20 tw:dark:ring-white/10"
-        />
+        {/* Cinta washi: solo decora (aria-hidden, sin eventos de ratón). El
+            color sale de la paleta de la nota y el estampado del id. */}
+        {tape.kind === "strip" ? (
+          <span ref={stripRef} aria-hidden="true" data-color={palette.tape} className={`tape tape-strip tape-${tape.pattern}`} />
+        ) : (
+          <>
+            <span ref={cornerRefs[0]} aria-hidden="true" data-color={palette.tape} className={`tape tape-corner tape-corner-left tape-${tape.pattern}`} />
+            <span ref={cornerRefs[1]} aria-hidden="true" data-color={palette.tape} className={`tape tape-corner tape-corner-right tape-${tape.secondPattern}`} />
+          </>
+        )}
+        {taping && tape.kind === "strip" && (
+          <span ref={rollRef} aria-hidden="true" data-color={palette.tape} style={{ opacity: 0 }} className={`tape-roll tape-${tape.pattern}`} />
+        )}
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
           {/* truncate: una etiqueta larga ("Relaciones amorosas") se corta con
               "…" en vez de partirse en dos líneas; title enseña el nombre entero. */}
