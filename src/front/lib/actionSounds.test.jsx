@@ -10,6 +10,8 @@ import { play } from "./sound";
 import { toggleFavorite } from "./favorites";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import { deleteNote } from "./notes";
 
 const names = () => play.mock.calls.map(([name]) => name);
 
@@ -46,5 +48,29 @@ describe("sonidos de cada acción", () => {
     expect(names()).toEqual([]);
     toast.error("No se pudo guardar");
     expect(names()).toEqual(["error"]);
+  });
+
+  it("borrar una nota arruga el papel; si la API falla, no", async () => {
+    localStorage.setItem("token", "t");
+    global.fetch = vi.fn().mockResolvedValueOnce({ ok: true });
+    await deleteNote(1);
+    expect(names()).toEqual(["crumple"]);
+    play.mockClear();
+    global.fetch = vi.fn().mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({}) });
+    await deleteNote(1);
+    expect(names()).toEqual([]);
+    localStorage.removeItem("token");
+  });
+
+  it("cambiar de opción hace tic; pulsar la que ya está elegida, no", async () => {
+    const Sorter = () => {
+      const [value, setValue] = useState("a");
+      return <SegmentedControl options={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} value={value} onChange={setValue} label="Orden" pillId="p" />;
+    };
+    render(<Sorter />);
+    await userEvent.click(screen.getByRole("button", { name: "A" }));
+    expect(names()).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "B" }));
+    expect(names()).toEqual(["tick"]);
   });
 });

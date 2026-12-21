@@ -8,6 +8,7 @@ import { VoteButton } from "../ui/VoteButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
+import { play } from "../lib/sound";
 import { noteTransitionName } from "../lib/viewTransition";
 
 // Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
@@ -24,6 +25,17 @@ export const noteCardVariants = {
   hidden: { opacity: 0, y: 16 },
   shown: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1] } },
   exit: { opacity: 0, scale: 0.95, transition: { duration: 0.15 } },
+  // Al borrarla: el papel se arruga (se encoge más de ancho que de alto y
+  // gira) y cae. Va con el sonido "crumple" (lib/notes.js). Los arrays son
+  // fotogramas clave: Motion pasa por cada valor en orden.
+  crumple: {
+    scaleX: [1, 0.78, 0.5, 0.28],
+    scaleY: [1, 0.86, 0.55, 0.28],
+    rotate: [0, -6, 10, 32],
+    y: [0, 0, 6, 70],
+    opacity: [1, 1, 1, 0],
+    transition: { duration: 0.5, times: [0, 0.3, 0.6, 1], ease: "easeIn" },
+  },
   // Nota recién llegada: aparece como una burbuja que "brota" (escala desde
   // pequeña con un muelle) y las demás se apartan gracias a "layout".
   bubble: { opacity: 0, scale: 0.2 },
@@ -96,6 +108,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // dos sentidos). Solo entonces le damos nombre de transición: el nombre
   // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
   const morphing = useViewTransitionState(detailPath);
+  const [crumpling, setCrumpling] = React.useState(false);
 
   return (
     <motion.li
@@ -106,7 +119,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
       initial={isNew ? "bubble" : moreIndex != null ? "hidden" : undefined}
       animate={isNew ? "popped" : moreIndex != null ? "more" : undefined}
       custom={moreIndex}
-      exit="exit"
+      exit={crumpling ? "crumple" : "exit"}
       // data-note-id: el post-it que vuela desde el modal busca aquí su destino.
       data-note-id={id}
       className="tw:list-none"
@@ -155,6 +168,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
             to={detailPath}
             state={{ note }}
             viewTransition
+            onClick={() => play("flip")}
             className={`tw:rounded tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
           >
             {note.title || "Sin título"}
@@ -191,6 +205,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
               to={detailPath}
               state={{ note }}
               viewTransition
+              onClick={() => play("flip")}
               aria-label={`Comentarios (${note.comments_count || 0})`}
               className={`tw:inline-flex tw:min-h-11 tw:items-center tw:gap-1.5 tw:rounded-full tw:px-2 tw:text-sm tw:font-semibold tw:text-current tw:no-underline tw:opacity-80 tw:hover:opacity-100 ${focusRing}`}
             >
@@ -205,7 +220,14 @@ export const NoteCard = React.forwardRef(function NoteCard(
                   question="¿Borrar?"
                   confirmLabel="Sí"
                   cancelLabel="No"
-                  onConfirm={() => onDelete(note)}
+                  onConfirm={async () => {
+                    // Se marca antes de esperar a la API: cuando el padre
+                    // quite la tarjeta de la lista, ya sabrá que sale
+                    // arrugándose (y no con el fundido de un filtro).
+                    setCrumpling(true);
+                    const deleted = await onDelete(note);
+                    if (deleted === false) setCrumpling(false);
+                  }}
                   label="Eliminar nota"
                   className={`tw:inline-flex tw:size-11 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:text-current tw:opacity-80 tw:cursor-pointer tw:hover:opacity-100 tw:hover:bg-white/50 tw:dark:hover:bg-white/10 ${focusRing}`}
                 >

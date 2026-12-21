@@ -187,6 +187,65 @@ const SOUNDS = {
   error: (t) => {
     tone({ at: t, duration: 0.22, from: 220, to: 170, peak: 0.3, attack: 0.01, type: "triangle" });
   },
+  // Borrar una nota: papel que se arruga. Muchos crujidos de ruido muy cortos,
+  // cada uno en una franja de frecuencia distinta y cada vez más juntos y
+  // graves (la bola se va cerrando). El orden es fijo, no aleatorio, para
+  // que suene siempre igual y los tests sean repetibles.
+  crumple: (t) => {
+    const crinkles = [
+      [0, 3800], [0.03, 2600], [0.07, 4600], [0.1, 3000], [0.14, 2200],
+      [0.17, 3400], [0.2, 1800], [0.23, 2800], [0.25, 1500], [0.28, 2100],
+    ];
+    crinkles.forEach(([offset, freq], i) => {
+      noiseBurst({ at: t + offset, duration: 0.035, type: "bandpass", from: freq, q: 2.5, peak: 1.6 - i * 0.08, attack: 0.002 });
+    });
+    // Un "fump" grave final: la bola cae en la papelera.
+    tone({ at: t + 0.3, duration: 0.1, from: 140, to: 80, peak: 0.35, attack: 0.004 });
+  },
+  // Abrir una nota: la hoja que se levanta. Un soplido corto y suave (ruido
+  // con el filtro subiendo), más flojo que el de publicar.
+  flip: (t) => {
+    noiseBurst({ at: t, duration: 0.18, type: "bandpass", from: 500, to: 2600, q: 0.9, peak: 1.5, attack: 0.03 });
+  },
+  // Cambiar de pestaña, orden o etiqueta: un "tic" seco y bajito, como el
+  // de una rueda que encaja en su sitio.
+  tick: (t) => {
+    tone({ at: t, duration: 0.025, from: 2200, to: 1600, peak: 0.12, attack: 0.001, type: "triangle" });
+  },
+  // Cambiar el tema: el "clac" de un interruptor (un golpe grave y un clic).
+  toggle: (t) => {
+    noiseBurst({ at: t, duration: 0.025, type: "highpass", from: 3000, peak: 0.5, attack: 0.001 });
+    tone({ at: t + 0.005, duration: 0.06, from: 320, to: 180, peak: 0.3, attack: 0.002 });
+  },
+};
+
+// ---------- Vibración (solo móviles Android) ----------
+//
+// navigator.vibrate(ms) hace vibrar el móvil. Lo acompañamos a algunos
+// sonidos para que las acciones también "se sientan". Es muy corto a
+// propósito: una vibración larga cansa.
+// - Va con el mismo interruptor que el sonido (si silencias, tampoco vibra).
+// - Solo con pantalla táctil (pointer: coarse): en un portátil no tiene
+//   sentido.
+// - Safari en iPhone no tiene navigator.vibrate: ahí simplemente no vibra.
+// Los números son milisegundos; una lista alterna vibrar, parar, vibrar...
+const HAPTICS = {
+  like: 10,
+  favorite: [8, 40, 8],
+  stick: 18,
+  crumple: [12, 30, 12, 30, 20],
+  error: [30, 60, 30],
+};
+
+const vibrate = (name) => {
+  const pattern = HAPTICS[name];
+  if (!pattern || typeof navigator === "undefined" || !navigator.vibrate) return;
+  if (!window.matchMedia?.("(pointer: coarse)").matches) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Algunos navegadores lo bloquean (p. ej. dentro de un iframe): no pasa nada.
+  }
 };
 
 export const SOUND_NAMES = Object.keys(SOUNDS);
@@ -208,6 +267,8 @@ export const play = (name, { delayMs = 0 } = {}) => {
   lastPlayed[name] = now;
   try {
     sound(ctx.currentTime + 0.01 + delayMs / 1000);
+    if (delayMs) setTimeout(() => vibrate(name), delayMs);
+    else vibrate(name);
     return true;
   } catch {
     return false;
