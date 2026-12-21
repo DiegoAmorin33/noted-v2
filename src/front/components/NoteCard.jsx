@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { Link, useViewTransitionState } from "react-router-dom";
-import { motion } from "motion/react";
+import { motion, useAnimate } from "motion/react";
 import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
 import ConfirmButton from "../ui/ConfirmButton";
 import { VoteButton } from "../ui/VoteButton";
@@ -41,6 +41,21 @@ export const noteCardVariants = {
 // Leve giro de cada post-it, siempre el mismo para la misma nota.
 // Giro de la cinta de cada nota, en grados.
 const TAPE_TILTS = [-4, 3, -2, 5, -6, 2];
+
+// Cómo llega la cinta a una nota recién pegada: baja desde arriba algo
+// más grande y girada (como si la trajera la mano), toca el papel, se
+// aplasta un poco al presionarla y se queda en su sitio.
+// Motion mueve "transform"; el giro fijo de cada cinta va en la propiedad
+// CSS "rotate", que se suma aparte. Por eso aquí el giro es relativo y
+// termina en 0.
+const TAPE_ARRIVAL = {
+  opacity: [0, 1, 1, 1],
+  y: [-40, 2, 0, 0],
+  scaleX: [1.3, 1.08, 1.04, 1],
+  scaleY: [1.3, 0.86, 1.04, 1],
+  rotate: [16, -2, 0, 0],
+};
+const TAPE_TIMING = { duration: 0.6, times: [0, 0.55, 0.8, 1], ease: "easeOut" };
 const TILTS = [-0.9, 0.6, -0.5, 0.8, -0.7, 0.5];
 
 const focusRing =
@@ -99,6 +114,32 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
   const morphing = useViewTransitionState(detailPath);
 
+  // Cinta de una nota nueva: primero aparece la nota y después llega la
+  // cinta y se pega. "landing" es true mientras la nota vuela desde el modal;
+  // cuando pasa a false, la nota ya está en su sitio y entra la cinta.
+  // isNew son las notas que entran con el "pop" (sin vuelo): la cinta
+  // espera a que termine el pop.
+  // useLayoutEffect (y no useEffect) para esconder la cinta antes de que el
+  // navegador pinte: si no, se vería un instante en su sitio y luego saltaría.
+  const tapeTilt = TAPE_TILTS[Number(id) % TAPE_TILTS.length] || 0;
+  const [tape, animateTape] = useAnimate();
+  const flew = useRef(landing);
+  const taped = useRef(false);
+  useLayoutEffect(() => {
+    if (landing) {
+      flew.current = true;
+      return;
+    }
+    if (taped.current || !(flew.current || isNew) || !tape.current) return;
+    taped.current = true;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    tape.current.style.opacity = "0";
+    animateTape(tape.current, TAPE_ARRIVAL, {
+      ...TAPE_TIMING,
+      delay: flew.current ? 0.1 : 0.45,
+    });
+  }, [landing, isNew, animateTape, tape]);
+
   return (
     <motion.li
       ref={ref}
@@ -127,8 +168,9 @@ export const NoteCard = React.forwardRef(function NoteCard(
             depende del id, así cada nota tiene la cinta un poco distinta
             pero siempre la misma. */}
         <span
+          ref={tape}
           aria-hidden="true"
-          style={{ rotate: `${TAPE_TILTS[Number(id) % TAPE_TILTS.length] || 0}deg` }}
+          style={{ rotate: `${tapeTilt}deg` }}
           className="tw:pointer-events-none tw:absolute tw:-top-2.5 tw:left-1/2 tw:h-5 tw:w-16 tw:-translate-x-1/2 tw:rounded-[2px] tw:bg-amber-50/80 tw:shadow-sm tw:ring-1 tw:ring-black/5 tw:dark:bg-white/20 tw:dark:ring-white/10"
         />
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
