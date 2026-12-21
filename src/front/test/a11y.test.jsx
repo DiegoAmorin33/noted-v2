@@ -10,6 +10,7 @@ import { KeyboardShortcuts } from "../components/KeyboardShortcuts";
 import { VoteButton } from "../ui/VoteButton";
 import { LoadingButton } from "../ui/LoadingButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { ShareButton } from "../ui/ShareButton";
 import { closeShortcutsHelp, openShortcutsHelp } from "../lib/shortcuts";
 
 // Prueba de accesibilidad automática con axe-core (la misma librería que usan
@@ -32,6 +33,11 @@ const comment = { comment_id: 1, content: "Qué buena idea", username: "ana", fi
 
 describe("accesibilidad (axe-core)", () => {
   afterEach(() => closeShortcutsHelp());
+
+  it("botón de compartir", async () => {
+    const { container } = render(<main><ShareButton title="Nota" url="https://example.com/noteDetail/1" /></main>);
+    await check(container);
+  });
 
   it("pantalla vacía", async () => {
     const { container } = render(<main><EmptyState glyph="star" title="Aún no tienes favoritos" text="Pulsa la estrella." action={<a href="/">Explorar</a>} /></main>);

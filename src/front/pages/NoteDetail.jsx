@@ -16,6 +16,7 @@ import { SegmentedControl } from "../ui/SegmentedControl";
 import { GUEST_MESSAGE, isGuest, useGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
 import ConfirmButton from "../ui/ConfirmButton";
+import { ShareButton } from "../ui/ShareButton";
 import { AutoGrowTextarea } from "../ui/AutoGrowTextarea";
 import { CommentBubble } from "../components/CommentBubble";
 import { CommentComposer } from "../components/CommentComposer";
@@ -457,16 +458,21 @@ const NoteDetail = () => {
                 </span>
               ))}
             </div>
-            {canDeleteNote && (
-              <ConfirmButton
-                question="¿Eliminar esta nota?"
-                onConfirm={deleteNote}
-                label="Eliminar nota"
-                className={iconBtn}
-              >
-                <FiTrash2 size={20} aria-hidden="true" />
-              </ConfirmButton>
-            )}
+            <div className="tw:flex tw:items-center tw:gap-1">
+              {/* El enlace se arma con la dirección actual (window.location),
+                  así sirve igual en local, en una preview y en producción. */}
+              <ShareButton title={note.title} url={`${window.location.origin}/noteDetail/${id}`} />
+              {canDeleteNote && (
+                <ConfirmButton
+                  question="¿Eliminar esta nota?"
+                  onConfirm={deleteNote}
+                  label="Eliminar nota"
+                  className={iconBtn}
+                >
+                  <FiTrash2 size={20} aria-hidden="true" />
+                </ConfirmButton>
+              )}
+            </div>
           </div>
 
           <h1 className="tw:mt-4 tw:mb-2 tw:font-display tw:text-3xl tw:font-bold tw:leading-tight tw:break-words tw:sm:text-4xl">
