@@ -1,5 +1,4 @@
 import { BACKEND_URL } from "../config";
-import { play } from "./sound";
 
 // Borra una nota tuya. El servidor comprueba que eres el autor (si no, 403):
 // ocultar la papelera en el front es solo comodidad, no seguridad.
@@ -11,11 +10,7 @@ export const deleteNote = async (noteId) => {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (response.ok) {
-      // El papel se arruga solo si la API confirma el borrado.
-      play("crumple");
-      return { ok: true };
-    }
+    if (response.ok) return { ok: true };
     const data = await response.json().catch(() => ({}));
     return { ok: false, needsLogin: response.status === 401, msg: data.msg || "No se pudo eliminar la nota." };
   } catch {
