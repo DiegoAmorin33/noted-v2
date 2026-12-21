@@ -72,6 +72,18 @@ describe("NewNote", () => {
   });
 });
 
+describe("límites de una nota", () => {
+  beforeEach(() => localStorage.setItem("token", "token-de-prueba"));
+  afterEach(() => act(() => closeNewNote()));
+
+  it("el título admite 30 caracteres y el texto 250, como la API", async () => {
+    mockFetch();
+    await openModal();
+    expect(screen.getByLabelText("Título")).toHaveAttribute("maxLength", "30");
+    expect(screen.getByLabelText("Tu nota")).toHaveAttribute("maxLength", "250");
+  });
+});
+
 describe("validateNote", () => {
   it("devuelve un error por cada campo que falta", () => {
     expect(validateNote({ title: " ", content: "", tag: null })).toEqual({

@@ -348,3 +348,23 @@ def test_note_detail_has_vote_counts_and_my_vote(client, user, auth_headers):
     mine = client.get(url, headers=voter_headers).get_json()
     assert mine["my_vote"] == 1 and mine["is_owner"] is False
     assert client.get(url, headers=auth_headers).get_json()["is_owner"] is True
+
+
+def test_note_at_the_limit_is_accepted(client, user, auth_headers):
+    make_note(user)  # crea la etiqueta
+    body = {"title": "t" * MAX_LEN["title"], "content": "c" * MAX_LEN["content"],
+            "tags": ["Deportes"]}
+    response = client.post("/api/notes", json=body, headers=auth_headers)
+    assert response.status_code == 201
+    assert MAX_LEN["title"] == 30 and MAX_LEN["content"] == 250
+
+
+def test_database_rejects_long_note_written_without_the_api(user):
+    # Última barrera: aunque alguien escriba en la tabla saltándose la API,
+    # la restricción CHECK de la base de datos no deja guardar la nota.
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    with pytest.raises(IntegrityError):
+        make_note(user, title="x" * 31)
+    db.session.rollback()

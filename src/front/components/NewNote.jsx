@@ -36,8 +36,10 @@ const useIsOpen = () =>
 // que devolvió la API.
 export const NOTE_CREATED_EVENT = "noted:note-created";
 
-export const MAX_TITLE = 100;
-export const MAX_CONTENT = 5000;
+// Notas cortas, como un post-it de verdad. Son los mismos límites que comprueba
+// la API (MAX_LEN en backend/api/routes.py) y la base de datos.
+export const MAX_TITLE = 30;
+export const MAX_CONTENT = 250;
 
 // En Mac el atajo es Cmd+Enter; en el resto, Ctrl+Enter.
 const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -56,14 +58,14 @@ const paperField = `tw:block tw:w-full tw:rounded-md tw:border-0 tw:bg-transpare
 const RADIUS = 9;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-export const counterMessage = (count, max) => {
-  if (count >= max) return `Has llegado al límite de ${max} caracteres.`;
-  if (count >= max * 0.9) return "Llevas más del 90 % de los caracteres permitidos.";
-  if (count >= max * 0.8) return "Llevas más del 80 % de los caracteres permitidos.";
+export const counterMessage = (count, max, label = "texto") => {
+  if (count >= max) return `Has llegado al límite de ${max} caracteres del ${label}.`;
+  if (count >= max * 0.9) return `Llevas más del 90 % de los caracteres permitidos del ${label}.`;
+  if (count >= max * 0.8) return `Llevas más del 80 % de los caracteres permitidos del ${label}.`;
   return "";
 };
 
-const CharCounter = ({ count, max }) => {
+const CharCounter = ({ count, max, label }) => {
   const ratio = Math.min(count / max, 1);
   const remaining = max - count;
   const tone =
@@ -74,12 +76,12 @@ const CharCounter = ({ count, max }) => {
         : "";
   const live = (
     <span className="tw:sr-only" aria-live="polite">
-      {counterMessage(count, max)}
+      {counterMessage(count, max, label)}
     </span>
   );
   if (ratio < 0.5) return live;
   return (
-    <div className={`tw:flex tw:items-center tw:gap-2 tw:text-sm tw:font-semibold ${tone}`} title={`${count} de ${max} caracteres`}>
+    <div className={`tw:flex tw:items-center tw:gap-2 tw:text-sm tw:font-semibold ${tone}`} title={`${count} de ${max} caracteres del ${label}`}>
       {ratio >= 0.8 && <span aria-hidden="true">{remaining}</span>}
       <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="tw:-rotate-90">
         <circle cx="12" cy="12" r={RADIUS} fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="2.5" />
@@ -104,6 +106,7 @@ const CharCounter = ({ count, max }) => {
 CharCounter.propTypes = {
   count: PropTypes.number.isRequired,
   max: PropTypes.number.isRequired,
+  label: PropTypes.string,
 };
 
 // Error debajo de su campo. El campo lo enlaza con aria-describedby, así el
@@ -335,13 +338,16 @@ export const NewNote = () => {
                 aria-invalid={Boolean(errors.title)}
                 aria-describedby={errors.title ? "new-note-title-error" : undefined}
               />
-              {errors.title && <FieldError id="new-note-title-error">{errors.title}</FieldError>}
+              <div className="tw:flex tw:min-h-6 tw:items-center tw:justify-between tw:gap-2 tw:px-2">
+                {errors.title ? <FieldError id="new-note-title-error">{errors.title}</FieldError> : <span />}
+                <CharCounter count={title.length} max={MAX_TITLE} label="título" />
+              </div>
 
               <label htmlFor="new-note-content" className="tw:sr-only">Tu nota</label>
               <AutoGrowTextarea
                 ref={contentRef}
                 id="new-note-content"
-                className={`${paperField} tw:mt-2 tw:min-h-40 tw:text-lg tw:leading-relaxed`}
+                className={`${paperField} tw:mt-1 tw:min-h-28 tw:text-lg tw:leading-relaxed`}
                 maxLength={MAX_CONTENT}
                 value={content}
                 onChange={(e) => change("content", e.target.value)}
@@ -352,7 +358,7 @@ export const NewNote = () => {
               {errors.content && <FieldError id="new-note-content-error">{errors.content}</FieldError>}
 
               <div className="tw:mt-2 tw:mb-4 tw:flex tw:min-h-6 tw:justify-end tw:px-2">
-                <CharCounter count={content.length} max={MAX_CONTENT} />
+                <CharCounter count={content.length} max={MAX_CONTENT} label="texto" />
               </div>
 
               <fieldset

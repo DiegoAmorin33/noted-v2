@@ -19,6 +19,7 @@ from api.storage import (
 )
 
 from api.models import UserNoteFavorites
+from api.models import NOTE_CONTENT_MAX, NOTE_TITLE_MAX
 import requests
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
@@ -32,8 +33,10 @@ bcrypt = Bcrypt()
 # con ese n: así un texto largo da un 400 claro en vez de un error de la base
 # de datos. Las columnas Text no tienen límite, así que lo ponemos aquí.
 MAX_LEN = {
-    "title": 100,
-    "content": 5000,
+    # Notas cortas, como un post-it de verdad. Coinciden con las
+    # restricciones de la tabla notes (NOTE_TITLE_MAX y NOTE_CONTENT_MAX).
+    "title": NOTE_TITLE_MAX,
+    "content": NOTE_CONTENT_MAX,
     "comment": 1000,
     "bio": 250,
     "username": 50,
