@@ -2,6 +2,7 @@ import { Outlet, ScrollRestoration } from "react-router-dom"
 import { Navbar } from "../components/Navbar"
 import { Footer } from "../components/Footer"
 import { Toaster } from "../ui/Toaster"
+import { KeyboardShortcuts } from "../components/KeyboardShortcuts"
 
 // Estructura común de todas las páginas: barra superior, la página y el pie.
 //
@@ -19,6 +20,7 @@ export const Layout = () => {
             <Outlet />
             <Footer />
             <Toaster />
+            <KeyboardShortcuts />
         </>
     )
 }

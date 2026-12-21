@@ -6,6 +6,7 @@ import { NoteCard } from "../components/NoteCard";
 import { applyVote, postVote } from "../lib/vote";
 import { deleteNote } from "../lib/notes";
 import { toast } from "../ui/toast";
+import { EmptyState } from "../ui/EmptyState";
 import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import { btnPrimary, headingClass, pageClass } from "../ui/styles";
 
@@ -75,16 +76,13 @@ const Favorites = () => {
             ))}
           </ul>
         ) : favorites.length === 0 ? (
-          <div className="tw:flex tw:flex-col tw:items-center tw:gap-4 tw:py-16 tw:text-center">
-            <div aria-hidden="true" className="tw:flex tw:size-24 tw:rotate-3 tw:items-center tw:justify-center tw:rounded-note tw:bg-note-orange-paper tw:text-4xl tw:shadow-md tw:dark:bg-note-orange-paper-night">
-              ★
-            </div>
-            <h2 className={`${headingClass} tw:text-xl`}>Aún no tienes favoritos</h2>
-            <p className="tw:m-0 tw:max-w-sm tw:text-gray-600 tw:dark:text-gray-300">
-              Pulsa la estrella de cualquier nota para guardarla aquí.
-            </p>
-            <Link to="/" className={btnPrimary}>Explorar notas</Link>
-          </div>
+          <EmptyState
+            glyph="star"
+            color="orange"
+            title="Aún no tienes favoritos"
+            text="Pulsa la estrella de cualquier nota para guardarla aquí."
+            action={<Link to="/" className={btnPrimary}>Explorar notas</Link>}
+          />
         ) : (
           <motion.ul layout className={gridClass}>
             <AnimatePresence mode="popLayout">

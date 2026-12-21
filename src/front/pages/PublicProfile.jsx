@@ -6,6 +6,7 @@ import useGlobalReducer from "../hooks/useGlobalReducer";
 import { NoteCard } from "../components/NoteCard";
 import { applyVote, postVote } from "../lib/vote";
 import { toast } from "../ui/toast";
+import { EmptyState } from "../ui/EmptyState";
 import { toggleFavorite as toggleFavoriteNote } from "../lib/favorites";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { btnPrimary, cardClass, headingClass, pageClass } from "../ui/styles";
@@ -151,10 +152,7 @@ const PublicProfile = () => {
         <section aria-labelledby="user-notes" className="tw:mt-10">
           <h2 id="user-notes" className={`${headingClass} tw:mb-4 tw:text-2xl`}>Notas de @{profile.username}</h2>
           {notes.length === 0 ? (
-            <div className="tw:flex tw:flex-col tw:items-center tw:gap-3 tw:py-14 tw:text-center">
-              <div aria-hidden="true" className="tw:size-20 tw:rotate-3 tw:rounded-note tw:bg-note-green-paper tw:shadow-md tw:dark:bg-note-green-paper-night" />
-              <p className="tw:m-0 tw:font-semibold">Aún no ha publicado notas</p>
-            </div>
+            <EmptyState glyph="pencil" color="rose" titleAs="h3" title="Aún no ha publicado notas" />
           ) : (
             <motion.ul layout className={gridClass}>
               <AnimatePresence mode="popLayout">

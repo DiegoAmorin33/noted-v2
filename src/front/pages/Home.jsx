@@ -1,16 +1,18 @@
 import React, { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
-import { FiAlertCircle, FiArrowUp, FiInbox, FiRefreshCw, FiSearch } from "react-icons/fi";
+import { FiAlertCircle, FiArrowUp, FiRefreshCw, FiSearch } from "react-icons/fi";
 import { useNewNotes } from "../hooks/useNewNotes";
 import { useFeedView } from "../hooks/useFeedView";
 import { readFeed, saveFeed } from "../lib/feedCache";
+import { SEARCH_INPUT_ID, useShortcutsEnabled } from "../lib/shortcuts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import FlyingNote from "../components/FlyingNote";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
+import { EmptyState } from "../ui/EmptyState";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
@@ -33,6 +35,14 @@ export const Home = () => {
   // Orden y búsqueda vienen de la URL (?orden=voted&q=pan): ver useFeedView.
   const { sort: sortOption, query: activeSearchTerm, setView } = useFeedView();
   const [searchTerm, setSearchTerm] = useState(activeSearchTerm);
+  const shortcutsOn = useShortcutsEnabled();
+  const searchRef = useRef(null);
+  // Atajo "/" desde otra página: KeyboardShortcuts nos trae aquí con
+  // state.focusSearch y ponemos el foco en el buscador.
+  const { state: navState } = useLocation();
+  useEffect(() => {
+    if (navState?.focusSearch) searchRef.current?.focus();
+  }, [navState]);
   const navigate = useNavigate();
 
   const backendUrl = BACKEND_URL;
@@ -328,7 +338,7 @@ export const Home = () => {
         {/* Buscador y orden */}
         <div className="tw:mt-8 tw:flex tw:flex-col tw:gap-4 tw:md:flex-row tw:md:items-center tw:md:justify-between">
           <form onSubmit={handleSearch} role="search" className="tw:flex tw:w-full tw:max-w-md tw:items-center tw:gap-2">
-            <label htmlFor="note-search" className="tw:sr-only">
+            <label htmlFor={SEARCH_INPUT_ID} className="tw:sr-only">
               Buscar en títulos de notas
             </label>
             <div className="tw:relative tw:flex-1">
@@ -337,7 +347,9 @@ export const Home = () => {
                 className="tw:pointer-events-none tw:absolute tw:top-1/2 tw:left-4 tw:-translate-y-1/2 tw:text-gray-500 tw:dark:text-gray-400"
               />
               <input
-                id="note-search"
+                ref={searchRef}
+                id={SEARCH_INPUT_ID}
+                aria-keyshortcuts={shortcutsOn ? "/" : undefined}
                 type="search"
                 placeholder="Buscar en títulos de notas…"
                 value={searchTerm}
@@ -392,8 +404,9 @@ export const Home = () => {
             />
           ) : sortedNotes.length === 0 ? (
             activeSearchTerm ? (
-              <StateMessage
-                icon={<FiSearch size={40} aria-hidden="true" />}
+              <EmptyState
+                glyph="search"
+                color="blue"
                 title="No se encontraron notas"
                 text={`No hay notas que coincidan con “${activeSearchTerm}”.`}
                 action={
@@ -403,8 +416,9 @@ export const Home = () => {
                 }
               />
             ) : (
-              <StateMessage
-                icon={<FiInbox size={40} aria-hidden="true" />}
+              <EmptyState
+                glyph="pencil"
+                color="green"
                 title="No hay notas todavía"
                 text="Sé el primero en compartir algo con la comunidad."
               />
