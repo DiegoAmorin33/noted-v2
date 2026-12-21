@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
 import { FiAlertCircle, FiArrowUp, FiInbox, FiRefreshCw, FiSearch } from "react-icons/fi";
 import { useNewNotes } from "../hooks/useNewNotes";
+import { useFeedView } from "../hooks/useFeedView";
+import { readFeed, saveFeed } from "../lib/feedCache";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import FlyingNote from "../components/FlyingNote";
@@ -21,19 +23,23 @@ import "../Home.css";
 export const Home = () => {
   const { store, actions } = useGlobalReducer();
 
-  const [notes, setNotes] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Si vienes de otra página, el tablero arranca con la copia que dejaste
+  // (lib/feedCache.js) en vez de vacío y cargando.
+  const [cached] = useState(readFeed);
+  const [notes, setNotes] = useState(() => cached?.notes ?? []);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState(null);
-  const [userVotes, setUserVotes] = useState({});
-  const [sortOption, setSortOption] = useState("recent");
-  const [searchTerm, setSearchTerm] = useState("");
-  const [activeSearchTerm, setActiveSearchTerm] = useState("");
+  const [userVotes, setUserVotes] = useState(() => cached?.userVotes ?? {});
+  // Orden y búsqueda vienen de la URL (?orden=voted&q=pan): ver useFeedView.
+  const { sort: sortOption, query: activeSearchTerm, setView } = useFeedView();
+  const [searchTerm, setSearchTerm] = useState(activeSearchTerm);
   const navigate = useNavigate();
 
   const backendUrl = BACKEND_URL;
 
   useEffect(() => {
-    fetchNotes();
+    // Con copia, se refresca "en silencio": sin esqueleto de carga.
+    fetchNotes({ quiet: Boolean(cached) });
 
     if (localStorage.getItem("token")) {
       actions.getFavorites();
@@ -46,9 +52,9 @@ export const Home = () => {
     navigate("/login");
   };
 
-  const fetchNotes = async () => {
+  const fetchNotes = async ({ quiet = false } = {}) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       // Con token, la API añade a cada nota tu voto (my_vote) en la misma
       // respuesta. Antes se hacía una petición extra por cada nota.
       const token = localStorage.getItem("token");
@@ -155,7 +161,12 @@ export const Home = () => {
   // "Cargar más". De momento la API devuelve todas las notas y solo
   // recortamos en el navegador; paginar en el servidor queda para más tarde.
   const PAGE_SIZE = 36;
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [visibleCount, setVisibleCount] = useState(() => cached?.visibleCount ?? PAGE_SIZE);
+
+  // Guarda el tablero tal como está para cuando vuelvas de otra página.
+  useEffect(() => {
+    if (!loading && !error) saveFeed({ notes, userVotes, visibleCount });
+  }, [notes, userVotes, visibleCount, loading, error]);
   const [freshIds, setFreshIds] = useState(() => new Set());
   const [upToDate, setUpToDate] = useState(false);
   const { pending, check, clearPending } = useNewNotes(notes, !loading && !error);
@@ -197,7 +208,7 @@ export const Home = () => {
       });
       setFreshIds(new Set(incoming.map((n) => n.note_id ?? n.id)));
       setVisibleCount((c) => c + incoming.length);
-      setSortOption("recent");
+      setView({ sort: "recent" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     } finally {
@@ -227,9 +238,8 @@ export const Home = () => {
       }
       setNotes((prev) => insertCreatedNote(prev, note));
       setVisibleCount((c) => c + 1);
-      setSortOption("recent");
+      setView({ sort: "recent", query: "" });
       setSearchTerm("");
-      setActiveSearchTerm("");
       window.scrollTo({ top: 0, behavior: "auto" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (from && !reduce) setFlight({ id, note, from });
@@ -265,12 +275,12 @@ export const Home = () => {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    setActiveSearchTerm(searchTerm);
+    setView({ query: searchTerm });
   };
 
   const clearSearch = () => {
     setSearchTerm("");
-    setActiveSearchTerm("");
+    setView({ query: "" });
   };
 
   const countLabel = activeSearchTerm
@@ -343,7 +353,7 @@ export const Home = () => {
           <SegmentedControl
             options={SORT_OPTIONS}
             value={sortOption}
-            onChange={setSortOption}
+            onChange={(value) => setView({ sort: value })}
             label="Ordenar notas"
             pillId="sort-pill"
           />
@@ -375,7 +385,7 @@ export const Home = () => {
               title="No pudimos cargar las notas"
               text={error}
               action={
-                <button type="button" onClick={fetchNotes} className={`${btnPrimary} ${focusRing}`}>
+                <button type="button" onClick={() => fetchNotes()} className={`${btnPrimary} ${focusRing}`}>
                   Reintentar
                 </button>
               }

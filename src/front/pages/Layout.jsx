@@ -1,17 +1,24 @@
-import { Outlet } from "react-router-dom"
-import ScrollToTop from "../components/ScrollToTop"
+import { Outlet, ScrollRestoration } from "react-router-dom"
 import { Navbar } from "../components/Navbar"
 import { Footer } from "../components/Footer"
 import { Toaster } from "../ui/Toaster"
 
-// Base component that maintains the navbar and footer throughout the page and the scroll to top functionality.
+// Estructura común de todas las páginas: barra superior, la página y el pie.
+//
+// ScrollRestoration (de React Router) hace con el scroll lo que haría el
+// navegador en una web clásica:
+// - al ir a una página nueva, empieza arriba;
+// - al volver atrás, te devuelve a la posición donde estabas.
+// Sustituye al antiguo ScrollToTop, que nunca recibía la ubicación y por eso
+// no llegaba a hacer nada. Guarda las posiciones en sessionStorage.
 export const Layout = () => {
     return (
-        <ScrollToTop>
+        <>
+            <ScrollRestoration />
             <Navbar />
-                <Outlet />
+            <Outlet />
             <Footer />
             <Toaster />
-        </ScrollToTop>
+        </>
     )
 }

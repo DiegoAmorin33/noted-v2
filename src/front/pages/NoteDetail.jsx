@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useNavigate, Link, useLocation, useViewTransitionState } from "react-router-dom";
 import PropTypes from "prop-types";
 import { AnimatePresence, motion } from "motion/react";
 import { FiArrowLeft, FiEdit2, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
@@ -8,6 +8,7 @@ import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { COMMENT_SORTS, insertCreatedComment, sortComments } from "../lib/comments";
 import { profilePath } from "../lib/usernames";
+import { noteTransitionName } from "../lib/viewTransition";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
@@ -29,13 +30,20 @@ const NoteDetail = () => {
   const [sendingComment, setSendingComment] = useState(false);
   // Texto para el lector de pantalla cuando aparece tu comentario.
   const [announce, setAnnounce] = useState("");
-  const [note, setNote] = useState(null);
+  // Si vienes del tablero, la tarjeta te pasa su nota (Link state). Se pinta
+  // al instante y fetchNote la sustituye por la versión completa de la API.
+  // Comprobamos el id por si el state es de otra nota (por ejemplo, tras
+  // cambiar la URL a mano).
+  const { state: linkState } = useLocation();
+  const { id: routeId } = useParams();
+  const preview = linkState?.note && String(linkState.note.note_id ?? linkState.note.id) === routeId ? linkState.note : null;
+  const [note, setNote] = useState(preview);
   const [comments, setComments] = useState([]);
   // Por defecto, los más votados arriba (lo más útil primero).
   const [commentSort, setCommentSort] = useState("top");
   const [currentUser, setCurrentUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [userVotes, setUserVotes] = useState({});
+  const [userVotes, setUserVotes] = useState(() => (preview ? { [routeId]: preview.my_vote || 0 } : {}));
 
   // Estados para la edición de comentarios 
   const [editingCommentId, setEditingCommentId] = useState(null);
@@ -44,6 +52,10 @@ const NoteDetail = () => {
   // Se cambió "noteId" a "id" para que coincida con la URL de Home
   const { id } = useParams();
   const navigate = useNavigate();
+  // true si llegamos desde una tarjeta con la transición del navegador: en
+  // ese caso el post-it ya "viene volando" y no hace falta su animación de
+  // entrada (se pisarían las dos).
+  const arrivedWithTransition = useViewTransitionState(`/noteDetail/${id}`);
 
   const API_URL = BACKEND_URL;
 
@@ -386,7 +398,9 @@ const NoteDetail = () => {
   const isLoggedIn = Boolean(localStorage.getItem("token"));
 
   // Mientras carga: un "esqueleto" con la forma del post-it, en vez de un spinner.
-  if (isLoading) {
+  // Esqueleto solo si no tenemos nada que enseñar. Con la nota de la tarjeta
+  // se pinta ya, y lo que falta (comentarios) se rellena al llegar.
+  if (isLoading && !note) {
     return (
       <main className={pageClass} aria-busy="true">
         <div className="tw:mx-auto tw:max-w-3xl tw:px-4 tw:py-8">
@@ -424,7 +438,8 @@ const NoteDetail = () => {
 
         {/* La nota, como un post-it grande con el color de su etiqueta */}
         <motion.article
-          initial={{ opacity: 0, y: 12, rotate: -1 }}
+          style={{ viewTransitionName: noteTransitionName(id) }}
+          initial={arrivedWithTransition ? false : { opacity: 0, y: 12, rotate: -1 }}
           animate={{ opacity: 1, y: 0, rotate: -0.4 }}
           transition={{ type: "spring", stiffness: 260, damping: 24 }}
           className={`tw:rounded-note tw:p-6 tw:shadow-lg tw:sm:p-8 tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
@@ -484,7 +499,7 @@ const NoteDetail = () => {
         <section aria-labelledby="comments-title" className="tw:mt-10">
           <div className="tw:mb-4 tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3">
             <h2 id="comments-title" className={`${headingClass} tw:m-0 tw:text-xl`}>
-              Comentarios <span className="tw:font-normal tw:text-gray-500 tw:dark:text-gray-400">({comments.length})</span>
+              Comentarios <span className="tw:font-normal tw:text-gray-500 tw:dark:text-gray-400">({isLoading ? note.comments_count ?? 0 : comments.length})</span>
             </h2>
             {comments.length > 1 && (
               <SegmentedControl
@@ -520,7 +535,14 @@ const NoteDetail = () => {
             </p>
           )}
 
-          {comments.length === 0 && (
+          {isLoading && (
+            <div aria-hidden="true" className="tw:flex tw:flex-col tw:gap-4">
+              <div className="tw:h-14 tw:w-2/3 tw:rounded-2xl tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+              <div className="tw:ml-auto tw:h-14 tw:w-1/2 tw:rounded-2xl tw:bg-gray-100 tw:motion-safe:animate-pulse tw:dark:bg-night-900" />
+            </div>
+          )}
+
+          {!isLoading && comments.length === 0 && (
             <p className="tw:py-6 tw:text-center tw:text-gray-500 tw:dark:text-gray-400">
               Todavía no hay comentarios. ¡Sé el primero!
             </p>
