@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { __resetSoundForTests, play, setSoundEnabled, unlockAudio } from "./sound";
+import { SOUND_NAMES, __resetSoundForTests, play, setSoundEnabled, unlockAudio } from "./sound";
 
 // jsdom no tiene Web Audio API. Este doble cuenta cuántos osciladores y
 // fuentes de ruido se crean: si se crea alguno, el sonido "sonó".
@@ -83,5 +83,10 @@ describe("sonidos", () => {
     __resetSoundForTests();
     expect(() => unlockAudio()).not.toThrow();
     expect(play("stick")).toBe(false);
+  });
+
+  it("todos los sonidos se pueden construir sin errores", () => {
+    unlockAudio();
+    SOUND_NAMES.forEach((name) => expect(play(name)).toBe(true));
   });
 });

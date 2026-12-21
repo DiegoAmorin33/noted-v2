@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { play } from "../lib/sound";
 
 // Avisos flotantes ("toasts") para sustituir a alert().
 //
@@ -36,7 +37,12 @@ const durationFor = (base, options) => (options?.action ? Math.max(base, 7000) :
 
 export const toast = {
   success: (message, options) => push("success", message, durationFor(4000, options), options?.action),
-  error: (message, options) => push("error", message, durationFor(6000, options), options?.action),
+  // Los errores suenan (un tono grave y suave). Los demás avisos no: ya
+  // suena la acción que los causa (publicar, guardar...).
+  error: (message, options) => {
+    play("error");
+    return push("error", message, durationFor(6000, options), options?.action);
+  },
   info: (message, options) => push("info", message, durationFor(4000, options), options?.action),
 };
 
