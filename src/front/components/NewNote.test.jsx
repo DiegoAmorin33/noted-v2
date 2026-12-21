@@ -54,7 +54,10 @@ describe("NewNote", () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
     const [, options] = fetchSpy.mock.calls.find(([, opts]) => opts?.method === "POST");
     expect(JSON.parse(options.body)).toEqual({ title: "Mi nota", content: "Hola a todos", tags: ["Deportes"], is_anonymous: true });
-    expect(onCreated.mock.calls[0][0].detail.note_id).toBe(7);
+    const { detail } = onCreated.mock.calls[0][0];
+    expect(detail.note.note_id).toBe(7);
+    // Punto de partida del vuelo al tablero (en jsdom todo mide 0, pero existe).
+    expect(detail.from).toEqual(expect.objectContaining({ left: expect.any(Number), width: expect.any(Number) }));
     expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
     window.removeEventListener(NOTE_CREATED_EVENT, onCreated);
   });

@@ -6,11 +6,12 @@ import { FiAlertCircle, FiArrowUp, FiInbox, FiRefreshCw, FiSearch } from "react-
 import { useNewNotes } from "../hooks/useNewNotes";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
+import FlyingNote from "../components/FlyingNote";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
 import { GUEST_MESSAGE, isGuest } from "../lib/guest";
 import { applyVote, postVote } from "../lib/vote";
-import { deleteNote } from "../lib/notes";
+import { deleteNote, insertCreatedNote } from "../lib/notes";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import "../Home.css";
@@ -202,11 +203,36 @@ export const Home = () => {
     }
   };
 
-  // Al publicar una nota desde el modal, la mostramos al momento como burbuja.
+  // ---------- Publicar: la nota vuela del modal al tablero ----------
+  // NewNote avisa con NOTE_CREATED_EVENT y manda la nota creada y dónde
+  // estaba el papel del modal. Aquí:
+  //   1) metemos la nota la primera de la lista (sin pedir todas otra vez),
+  //   2) subimos al principio, donde va a aparecer,
+  //   3) mostramos FlyingNote, que lleva el papel hasta su hueco. Mientras
+  //      vuela, la tarjeta real ocupa el sitio pero es invisible ("landing").
+  // Con "reducir movimiento" no hay vuelo: la nota aparece en su sitio.
+  const [flight, setFlight] = useState(null);
   const showNewNotesRef = useRef(showNewNotes);
   showNewNotesRef.current = showNewNotes;
   useEffect(() => {
-    const onCreated = () => showNewNotesRef.current();
+    const onCreated = (event) => {
+      const { note, from } = event.detail || {};
+      const id = note?.note_id ?? note?.id;
+      if (id == null) {
+        // Sin la nota en la respuesta: la buscamos como hasta ahora.
+        showNewNotesRef.current();
+        return;
+      }
+      setNotes((prev) => insertCreatedNote(prev, note));
+      setVisibleCount((c) => c + 1);
+      setSortOption("recent");
+      setSearchTerm("");
+      setActiveSearchTerm("");
+      window.scrollTo({ top: 0, behavior: "auto" });
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (from && !reduce) setFlight({ id, note, from });
+      else setFreshIds(new Set([id]));
+    };
     window.addEventListener(NOTE_CREATED_EVENT, onCreated);
     return () => window.removeEventListener(NOTE_CREATED_EVENT, onCreated);
   }, []);
@@ -253,6 +279,7 @@ export const Home = () => {
     <div className="ui-v2 tw:min-h-[70vh] tw:bg-white tw:font-sans tw:text-gray-900 tw:dark:bg-night-950 tw:dark:text-gray-100">
       <PullIndicator distance={pull.distance} ready={pull.ready} refreshing={pull.refreshing} />
       <NewNotesPill count={pending.length} onClick={showNewNotes} />
+      {flight && <FlyingNote key={flight.id} note={flight.note} from={flight.from} onDone={() => setFlight(null)} />}
       <div className="tw:mx-auto tw:max-w-[1600px] tw:px-4 tw:pt-10 tw:pb-10 tw:sm:px-6">
         {/* Cabecera */}
         <motion.header
@@ -414,6 +441,7 @@ export const Home = () => {
                       userVote={userVotes[id] || 0}
                       isFavorite={isNoteFavorited(id)}
                       isNew={freshIds.has(id)}
+                      landing={flight?.id === id}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
                       onDelete={handleDelete}
