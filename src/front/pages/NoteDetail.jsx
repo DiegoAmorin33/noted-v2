@@ -9,7 +9,7 @@ import { formatExact, formatRelative } from "../lib/dates";
 import { play } from "../lib/sound";
 import { COMMENT_SORTS, insertCreatedComment, sortComments } from "../lib/comments";
 import { profilePath } from "../lib/usernames";
-import { noteTransitionName } from "../lib/viewTransition";
+import { NOTE_TRANSITION_NAME } from "../lib/viewTransition";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
@@ -432,7 +432,9 @@ const NoteDetail = () => {
   const palette = getNotePalette(note.tags);
 
   return (
-    <main className={pageClass}>
+    // data-note-detail: el CSS de la transición (styles/tailwind.css) lo busca
+    // con :has() para saber que estamos ABRIENDO una nota y no volviendo.
+    <main className={pageClass} data-note-detail>
       <div className="tw:mx-auto tw:max-w-3xl tw:px-4 tw:pt-6 tw:pb-16">
         <button type="button" onClick={() => navigate(-1)} className={`${btnGhost} tw:mb-5 tw:border-0 tw:px-3`}>
           <FiArrowLeft aria-hidden="true" /> Volver
@@ -440,7 +442,7 @@ const NoteDetail = () => {
 
         {/* La nota, como un post-it grande con el color de su etiqueta */}
         <motion.article
-          style={{ viewTransitionName: noteTransitionName(id) }}
+          style={{ viewTransitionName: NOTE_TRANSITION_NAME }}
           initial={arrivedWithTransition ? false : { opacity: 0, y: 12, rotate: -1 }}
           animate={{ opacity: 1, y: 0, rotate: -0.4 }}
           transition={{ type: "spring", stiffness: 260, damping: 24 }}

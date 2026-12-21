@@ -8,7 +8,7 @@ import { VoteButton } from "../ui/VoteButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
-import { noteTransitionName } from "../lib/viewTransition";
+import { NOTE_TRANSITION_NAME } from "../lib/viewTransition";
 
 // Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
 //
@@ -116,7 +116,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
       {/* landing: la nota recién publicada está "en el aire" (FlyingNote).
           Ocupa su hueco pero no se ve hasta que aterriza la copia. */}
       <article
-        style={morphing ? { viewTransitionName: noteTransitionName(id) } : undefined}
+        style={morphing ? { viewTransitionName: NOTE_TRANSITION_NAME } : undefined}
         className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
