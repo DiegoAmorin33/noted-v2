@@ -9,6 +9,8 @@ import { readFeed, saveFeed } from "../lib/feedCache";
 import { SEARCH_INPUT_ID, useShortcutsEnabled } from "../lib/shortcuts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
+import TagFilter from "../components/TagFilter";
+import { countTags, matchesTag } from "../lib/tagFilter";
 import FlyingNote from "../components/FlyingNote";
 import { play } from "../lib/sound";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
@@ -35,8 +37,9 @@ export const Home = () => {
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState(null);
   const [userVotes, setUserVotes] = useState(() => cached?.userVotes ?? {});
-  // Orden y búsqueda vienen de la URL (?orden=voted&q=pan): ver useFeedView.
-  const { sort: sortOption, query: activeSearchTerm, setView } = useFeedView();
+  // Orden, búsqueda y etiqueta vienen de la URL (?orden=voted&q=pan&etiqueta=deportes):
+  // ver useFeedView.
+  const { sort: sortOption, query: activeSearchTerm, tag: activeTag, setView } = useFeedView();
   const [searchTerm, setSearchTerm] = useState(activeSearchTerm);
   const shortcutsOn = useShortcutsEnabled();
   const searchRef = useRef(null);
@@ -233,7 +236,8 @@ export const Home = () => {
       });
       setFreshIds(new Set(incoming.map((n) => n.note_id ?? n.id)));
       setVisibleCount((c) => c + incoming.length);
-      setView({ sort: "recent" });
+      // Sin filtro de etiqueta: las notas nuevas pueden ser de cualquiera.
+      setView({ sort: "recent", tag: "" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     } finally {
@@ -263,7 +267,8 @@ export const Home = () => {
       }
       setNotes((prev) => insertCreatedNote(prev, note));
       setVisibleCount((c) => c + 1);
-      setView({ sort: "recent", query: "" });
+      // Sin filtros: la nota nueva tiene que verse aterrizar.
+      setView({ sort: "recent", query: "", tag: "" });
       setSearchTerm("");
       window.scrollTo({ top: 0, behavior: "auto" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -284,7 +289,16 @@ export const Home = () => {
   // En el móvil: arrastrar hacia abajo estando arriba del todo = actualizar.
   const pull = usePullToRefresh(showNewNotes, !loading && !error);
 
+  // Las etiquetas del filtro salen de todas las notas cargadas (no de las ya
+  // filtradas): así la fila no cambia mientras eliges.
+  const tagCounts = countTags(notes);
+  // Si la etiqueta de la URL ya no existe (p. ej. borraste su última nota),
+  // se ignora en vez de dejar el tablero vacío sin explicación.
+  const tagFilter = tagCounts.some((t) => t.key === activeTag) ? activeTag : "";
+  const activeTagName = tagCounts.find((t) => t.key === tagFilter)?.name;
+
   const filteredNotes = notes.filter((note) => {
+    if (!matchesTag(note, tagFilter)) return false;
     if (!activeSearchTerm.trim()) return true;
     const title = (note.title || "").toLowerCase();
     return title.includes(activeSearchTerm.toLowerCase());
@@ -315,7 +329,13 @@ export const Home = () => {
     setView({ query: "" });
   };
 
-  const countLabel = activeSearchTerm
+  // "Ver todas las notas": quita búsqueda y etiqueta a la vez.
+  const showAll = () => {
+    setSearchTerm("");
+    setView({ query: "", tag: "" });
+  };
+
+  const countLabel = activeSearchTerm || tagFilter
     ? `${sortedNotes.length} de ${notes.length} ${notes.length === 1 ? "nota" : "notas"}`
     : `${notes.length} ${notes.length === 1 ? "nota" : "notas"}`;
 
@@ -393,6 +413,12 @@ export const Home = () => {
           />
         </div>
 
+        {!loading && !error && (
+          <div className="tw:mt-4">
+            <TagFilter tags={tagCounts} value={tagFilter} onChange={(tag) => setView({ tag })} total={notes.length} />
+          </div>
+        )}
+
         <AnimatePresence>
           {activeSearchTerm && (
             <motion.p
@@ -425,14 +451,18 @@ export const Home = () => {
               }
             />
           ) : sortedNotes.length === 0 ? (
-            activeSearchTerm ? (
+            activeSearchTerm || tagFilter ? (
               <EmptyState
                 glyph="search"
                 color="blue"
                 title="No se encontraron notas"
-                text={`No hay notas que coincidan con “${activeSearchTerm}”.`}
+                text={
+                  activeSearchTerm
+                    ? `No hay notas que coincidan con “${activeSearchTerm}”${activeTagName ? ` en ${activeTagName}` : ""}.`
+                    : `No hay notas en ${activeTagName}.`
+                }
                 action={
-                  <button type="button" onClick={clearSearch} className={`${btnPrimary} ${focusRing}`}>
+                  <button type="button" onClick={showAll} className={`${btnPrimary} ${focusRing}`}>
                     Ver todas las notas
                   </button>
                 }
