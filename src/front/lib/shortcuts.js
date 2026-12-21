@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { isMac } from "./keys";
 
-// Atajos de teclado de una sola tecla (n, /, ?).
+// Atajos de teclado de una sola tecla (n, /, m, ?).
 //
 // Accesibilidad (WCAG 2.1.4, "Atajos de teclado con un solo carácter"):
 // un atajo de una tecla sin Ctrl/Alt puede saltar por accidente a quien usa
@@ -12,6 +12,7 @@ import { isMac } from "./keys";
 export const SHORTCUTS = [
   { keys: ["N"], description: "Escribir una nota nueva" },
   { keys: ["/"], description: "Buscar notas" },
+  { keys: ["M"], description: "Silenciar o activar los sonidos" },
   { keys: ["?"], description: "Ver esta lista de atajos" },
   { keys: [isMac ? "⌘" : "Ctrl", "Enter"], description: "Publicar la nota o el comentario que escribes" },
   { keys: ["Esc"], description: "Cerrar una ventana" },

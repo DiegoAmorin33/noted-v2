@@ -10,6 +10,7 @@ vi.mock("./NewNote", () => ({ openNewNote: vi.fn() }));
 import { openNewNote } from "./NewNote";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { closeShortcutsHelp, setShortcutsEnabled } from "../lib/shortcuts";
+import { setSoundEnabled, soundEnabled } from "../lib/sound";
 
 const renderApp = () =>
   render(
@@ -57,5 +58,15 @@ describe("atajos de teclado", () => {
     await userEvent.keyboard("n");
     expect(openNewNote).not.toHaveBeenCalled();
     expect(localStorage.getItem("noted-shortcuts")).toBe("off");
+  });
+
+  it("m silencia y vuelve a activar los sonidos", async () => {
+    renderApp();
+    setSoundEnabled(true);
+    await userEvent.keyboard("m");
+    expect(soundEnabled()).toBe(false);
+    expect(localStorage.getItem("noted-sound")).toBe("off");
+    await userEvent.keyboard("m");
+    expect(soundEnabled()).toBe(true);
   });
 });

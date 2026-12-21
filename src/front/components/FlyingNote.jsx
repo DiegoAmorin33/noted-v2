@@ -21,7 +21,7 @@ import { getNotePalette } from "../lib/notePalette";
 // El texto se desvanece al despegar: al escalar el papel con escalas
 // distintas en ancho y alto, las letras se deformarían. Lo que vuela es el
 // papel de color; al aterrizar aparece la tarjeta real con su texto.
-export const FlyingNote = ({ note, from, onDone }) => {
+export const FlyingNote = ({ note, from, onLand, onDone }) => {
   const [scope, animate] = useAnimate();
   const id = note.note_id ?? note.id;
   const palette = getNotePalette(note.tags);
@@ -39,6 +39,7 @@ export const FlyingNote = ({ note, from, onDone }) => {
       } else {
         const to = target.getBoundingClientRect();
         animate("[data-ghost-text]", { opacity: 0 }, { duration: 0.12 });
+        watchContact(ghost, to);
         await animate(
           ghost,
           {
@@ -51,11 +52,38 @@ export const FlyingNote = ({ note, from, onDone }) => {
           { type: "spring", stiffness: 230, damping: 24 }
         );
       }
-      if (!cancelled) onDone();
+      if (!cancelled) {
+        land();
+        onDone();
+      }
     };
+
+    // El "ploc" tiene que sonar cuando el papel toca su hueco, no cuando el
+    // muelle termina de asentarse (eso pasa unos 200 ms después y el sonido
+    // llegaría tarde). Así que miramos en cada fotograma dónde está el papel y
+    // avisamos la primera vez que su esquina queda a menos de 6 px del destino.
+    let landed = false;
+    let frame = 0;
+    const land = () => {
+      if (landed) return;
+      landed = true;
+      cancelAnimationFrame(frame);
+      onLand?.();
+    };
+    const watchContact = (ghost, to) => {
+      const check = () => {
+        if (cancelled || landed) return;
+        const now = ghost.getBoundingClientRect();
+        if (Math.hypot(now.left - to.left, now.top - to.top) < 6) land();
+        else frame = requestAnimationFrame(check);
+      };
+      frame = requestAnimationFrame(check);
+    };
+
     fly();
     return () => {
       cancelled = true;
+      cancelAnimationFrame(frame);
     };
     // Solo al montar: cada vuelo es un componente nuevo (key por nota).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -85,6 +113,8 @@ FlyingNote.propTypes = {
     width: PropTypes.number,
     height: PropTypes.number,
   }).isRequired,
+  // Se llama una vez, cuando el papel toca su hueco (para el sonido).
+  onLand: PropTypes.func,
   onDone: PropTypes.func.isRequired,
 };
 

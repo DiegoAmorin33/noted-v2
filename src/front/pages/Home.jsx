@@ -10,6 +10,7 @@ import { SEARCH_INPUT_ID, useShortcutsEnabled } from "../lib/shortcuts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import FlyingNote from "../components/FlyingNote";
+import { play } from "../lib/sound";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
 import { toast } from "../ui/toast";
 import { EmptyState } from "../ui/EmptyState";
@@ -186,6 +187,15 @@ export const Home = () => {
   const [upToDate, setUpToDate] = useState(false);
   const { pending, check, clearPending } = useNewNotes(notes, !loading && !error);
 
+  // Sonido de "nota nueva": solo cuando la cuenta de la píldora sube (no al
+  // vaciarse). Si llegan 5 a la vez, sube una vez y suena una vez; además
+  // play() no repite este sonido antes de 30 s ni suena con la pestaña oculta.
+  const pendingCount = useRef(0);
+  useEffect(() => {
+    if (pending.length > pendingCount.current) play("incoming");
+    pendingCount.current = pending.length;
+  }, [pending.length]);
+
   // Mete las notas nuevas al principio. Las demás se corren un puesto: como
   // cada tarjeta tiene "layout", Motion anima ese desplazamiento solo.
   //
@@ -257,8 +267,15 @@ export const Home = () => {
       setSearchTerm("");
       window.scrollTo({ top: 0, behavior: "auto" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      // Sonido: NewNote ya hizo sonar el papel que se despega. El "ploc" lo
+      // ponemos aquí, cuando la nota se pega (FlyingNote avisa con onLand);
+      // preventDefault() le dice a NewNote que no lo haga sonar él.
+      event.preventDefault();
       if (from && !reduce) setFlight({ id, note, from });
-      else setFreshIds(new Set([id]));
+      else {
+        setFreshIds(new Set([id]));
+        play("stick", { delayMs: 200 });
+      }
     };
     window.addEventListener(NOTE_CREATED_EVENT, onCreated);
     return () => window.removeEventListener(NOTE_CREATED_EVENT, onCreated);
@@ -306,7 +323,7 @@ export const Home = () => {
     <div className="ui-v2 tw:min-h-[70vh] tw:bg-white tw:font-sans tw:text-gray-900 tw:dark:bg-night-950 tw:dark:text-gray-100">
       <PullIndicator distance={pull.distance} ready={pull.ready} refreshing={pull.refreshing} />
       <NewNotesPill count={pending.length} onClick={showNewNotes} />
-      {flight && <FlyingNote key={flight.id} note={flight.note} from={flight.from} onDone={() => setFlight(null)} />}
+      {flight && <FlyingNote key={flight.id} note={flight.note} from={flight.from} onLand={() => play("stick")} onDone={() => setFlight(null)} />}
       <div className="tw:mx-auto tw:max-w-[1600px] tw:px-4 tw:pt-10 tw:pb-10 tw:sm:px-6">
         {/* Cabecera */}
         <motion.header

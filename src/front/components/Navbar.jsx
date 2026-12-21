@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
-import { FiChevronDown, FiEye, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiX } from "react-icons/fi";
+import { FiChevronDown, FiEye, FiLogOut, FiMenu, FiMoon, FiPlus, FiStar, FiSun, FiUser, FiVolume2, FiVolumeX, FiX } from "react-icons/fi";
 import useGlobalReducer from "../hooks/useGlobalReducer";
 import { useTheme } from "../hooks/useTheme";
 import NewNote, { openNewNote } from "./NewNote";
 import { endGuest, useGuest } from "../lib/guest";
 import PostItRain from "./PostItRain";
+import { play, toggleSound, unlockAudio, useSoundEnabled } from "../lib/sound";
 import logo from "../assets/img/logo3.png";
 import logoWhite from "../assets/img/logo2.png";
 
@@ -139,6 +140,39 @@ const Logo = () => {
       </Link>
       {raining && <PostItRain onDone={() => setRaining(false)} />}
     </>
+  );
+};
+
+// Botón de altavoz: activa o silencia los sonidos (también con la tecla M).
+// aria-pressed="true" significa "silenciado": el nombre del botón no cambia
+// ("Silenciar sonidos") y el lector de pantalla dice si está pulsado o no.
+// Al activarlo suena un "ploc" de prueba, para saber a qué volumen está.
+const SoundToggle = () => {
+  const on = useSoundEnabled();
+  const label = on ? "Silenciar sonidos" : "Activar sonidos";
+  const handleClick = () => {
+    toggleSound();
+    if (!on) {
+      unlockAudio();
+      play("stick");
+    }
+  };
+  return (
+    <button type="button" onClick={handleClick} aria-pressed={!on} aria-label="Silenciar sonidos" title={label} className={iconBtn}>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={on ? "on" : "off"}
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.6 }}
+          transition={{ duration: 0.15 }}
+          className="tw:flex"
+          aria-hidden="true"
+        >
+          {on ? <FiVolume2 size={20} /> : <FiVolumeX size={20} />}
+        </motion.span>
+      </AnimatePresence>
+    </button>
   );
 };
 
@@ -315,11 +349,13 @@ export const Navbar = () => {
               <Link to="/RegisterForm" className={btnPrimary}>Crear cuenta</Link>
             </>
           )}
+          <SoundToggle />
           <ThemeToggle />
         </nav>
 
         {/* Móvil: luna + botón de menú */}
         <div className="tw:flex tw:items-center tw:gap-2 tw:md:hidden">
+          <SoundToggle />
           <ThemeToggle />
           <button
             type="button"
