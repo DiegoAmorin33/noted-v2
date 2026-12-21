@@ -912,11 +912,27 @@ def get_favorites():
 
 @api.route('/google-login', methods=['POST'])
 def google_login():
-    data = request.get_json()
+    # El Client ID de Google no es secreto (también va en el navegador), pero
+    # sí es el "audience" del token: Google firma cada ID token para un Client
+    # ID concreto y aquí exigimos que sea el nuestro. Así un token emitido para
+    # otra app no sirve para entrar en Noted. Se lee de la misma variable que
+    # usa el front, para que los dos no puedan quedar desincronizados.
+    client_id = os.getenv("GOOGLE_CLIENT_ID") or os.getenv("VITE_GOOGLE_CLIENT_ID")
+    if not client_id:
+        current_app.logger.error("Falta VITE_GOOGLE_CLIENT_ID: login con Google desactivado")
+        return jsonify({"error": "El login con Google no está disponible ahora mismo."}), 503
+
+    data = request.get_json(silent=True) or {}
     token = data.get("token")
+    if not isinstance(token, str) or not token or len(token) > 4096:
+        return jsonify({"error": "Token inválido"}), 400
 
     try:
-        idinfo = id_token.verify_oauth2_token(token, google_requests.Request(), "413075624594-02qpect45v5o3uarjnkr42ldob11s4lk.apps.googleusercontent.com")
+        # Comprueba la firma (claves públicas de Google), la caducidad, el
+        # emisor (accounts.google.com) y que el audience sea nuestro Client ID.
+        idinfo = id_token.verify_oauth2_token(token, google_requests.Request(), client_id)
+        if not idinfo.get('email_verified'):
+            return jsonify({"error": "Token inválido"}), 400
         email = idinfo['email']
         first_name = idinfo.get('given_name', '')
         last_name = idinfo.get('family_name', '')

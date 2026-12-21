@@ -382,3 +382,54 @@ def test_comments_include_their_vote_counts(client, user, auth_headers):
     comments = client.get(f"/api/notes/{note.note_id}/comments").get_json()
     assert comments[0]["positive_votes"] == 1
     assert comments[0]["negative_votes"] == 0
+
+
+# ---------- A07: login con Google ----------
+
+def test_google_login_without_client_id_is_503(client, monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("VITE_GOOGLE_CLIENT_ID", raising=False)
+    response = client.post("/api/google-login", json={"token": "x"})
+    assert response.status_code == 503
+
+
+def test_google_login_checks_audience_with_env_client_id(client, monkeypatch):
+    from api import routes
+
+    monkeypatch.setenv("VITE_GOOGLE_CLIENT_ID", "nuestro-id.apps.googleusercontent.com")
+    seen = {}
+
+    def fake_verify(token, request, audience):
+        seen["audience"] = audience
+        return {"email": "nuevo@example.com", "email_verified": True,
+                "given_name": "Nu", "family_name": "Evo"}
+
+    monkeypatch.setattr(routes.id_token, "verify_oauth2_token", fake_verify)
+    response = client.post("/api/google-login", json={"token": "abc"})
+    assert response.status_code == 200
+    assert seen["audience"] == "nuestro-id.apps.googleusercontent.com"
+
+
+def test_google_login_rejects_bad_token(client, monkeypatch):
+    from api import routes
+
+    monkeypatch.setenv("VITE_GOOGLE_CLIENT_ID", "nuestro-id.apps.googleusercontent.com")
+
+    def fake_verify(token, request, audience):
+        # Lo que hace google-auth con un token de otra app o caducado.
+        raise ValueError("Token has wrong audience")
+
+    monkeypatch.setattr(routes.id_token, "verify_oauth2_token", fake_verify)
+    assert client.post("/api/google-login", json={"token": "abc"}).status_code == 400
+    # Sin token o con un tipo raro no llega ni a llamar a Google.
+    assert client.post("/api/google-login", json={}).status_code == 400
+    assert client.post("/api/google-login", json={"token": 123}).status_code == 400
+
+
+def test_google_login_rejects_unverified_email(client, monkeypatch):
+    from api import routes
+
+    monkeypatch.setenv("VITE_GOOGLE_CLIENT_ID", "nuestro-id.apps.googleusercontent.com")
+    monkeypatch.setattr(routes.id_token, "verify_oauth2_token",
+                        lambda t, r, a: {"email": "x@example.com", "email_verified": False})
+    assert client.post("/api/google-login", json={"token": "abc"}).status_code == 400
