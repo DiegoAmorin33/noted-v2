@@ -56,10 +56,12 @@ const Favorites = () => {
     const result = await deleteNote(id);
     if (!result.ok) {
       toast.error(result.msg || "No se pudo eliminar la nota.");
-      return;
+      return false;
     }
     actions.setFavorites((Array.isArray(store.favorites) ? store.favorites : []).filter((n) => (n.note_id ?? n.id) !== id));
     toast.success("Nota eliminada.");
+    // true: la tarjeta sabe que se borró de verdad y sale arrugándose.
+    return true;
   };
 
   const favorites = Array.isArray(store.favorites) ? store.favorites : [];
