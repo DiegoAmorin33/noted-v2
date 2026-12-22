@@ -289,6 +289,7 @@ const NoteDetail = () => {
       });
 
       if (response.ok) {
+        play("crumple");
         toast.success("Nota eliminada.");
         navigate("/");
       } else {
