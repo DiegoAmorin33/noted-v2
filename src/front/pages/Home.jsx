@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
-import { FiAlertCircle, FiArrowUp, FiRefreshCw, FiSearch } from "react-icons/fi";
+import { FiAlertCircle, FiArrowUp, FiRefreshCw, FiSearch, FiX } from "react-icons/fi";
 import { useNewNotes } from "../hooks/useNewNotes";
 import { useFeedView } from "../hooks/useFeedView";
 import { readFeed, saveFeed } from "../lib/feedCache";
@@ -10,6 +10,9 @@ import { SEARCH_INPUT_ID, useShortcutsEnabled } from "../lib/shortcuts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import GuestWelcome from "../components/GuestWelcome";
+import TagFilter from "../components/TagFilter";
+import { countTags, matchesTag } from "../lib/tagFilter";
+import { noteMatches } from "../lib/search";
 import FlyingNote from "../components/FlyingNote";
 import { play } from "../lib/sound";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
@@ -36,8 +39,9 @@ export const Home = () => {
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState(null);
   const [userVotes, setUserVotes] = useState(() => cached?.userVotes ?? {});
-  // Orden y búsqueda vienen de la URL (?orden=voted&q=pan): ver useFeedView.
-  const { sort: sortOption, query: activeSearchTerm, setView } = useFeedView();
+  // Orden, búsqueda y etiqueta vienen de la URL (?orden=voted&q=pan&etiqueta=deportes):
+  // ver useFeedView.
+  const { sort: sortOption, query: activeSearchTerm, tag: activeTag, setView } = useFeedView();
   const [searchTerm, setSearchTerm] = useState(activeSearchTerm);
   const shortcutsOn = useShortcutsEnabled();
   const searchRef = useRef(null);
@@ -236,7 +240,8 @@ export const Home = () => {
       });
       setFreshIds(new Set(incoming.map((n) => n.note_id ?? n.id)));
       setVisibleCount((c) => c + incoming.length);
-      setView({ sort: "recent" });
+      // Sin filtro de etiqueta: las notas nuevas pueden ser de cualquiera.
+      setView({ sort: "recent", tag: "" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     } finally {
@@ -266,7 +271,8 @@ export const Home = () => {
       }
       setNotes((prev) => insertCreatedNote(prev, note));
       setVisibleCount((c) => c + 1);
-      setView({ sort: "recent", query: "" });
+      // Sin filtros: la nota nueva tiene que verse aterrizar.
+      setView({ sort: "recent", query: "", tag: "" });
       setSearchTerm("");
       window.scrollTo({ top: 0, behavior: "auto" });
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -287,11 +293,16 @@ export const Home = () => {
   // En el móvil: arrastrar hacia abajo estando arriba del todo = actualizar.
   const pull = usePullToRefresh(showNewNotes, !loading && !error);
 
-  const filteredNotes = notes.filter((note) => {
-    if (!activeSearchTerm.trim()) return true;
-    const title = (note.title || "").toLowerCase();
-    return title.includes(activeSearchTerm.toLowerCase());
-  });
+  // Las etiquetas del filtro salen de todas las notas cargadas (no de las ya
+  // filtradas): así la fila no cambia mientras eliges.
+  const tagCounts = countTags(notes);
+  // Si la etiqueta de la URL ya no existe (p. ej. borraste su última nota),
+  // se ignora en vez de dejar el tablero vacío sin explicación.
+  const tagFilter = tagCounts.some((t) => t.key === activeTag) ? activeTag : "";
+  const activeTagName = tagCounts.find((t) => t.key === tagFilter)?.name;
+
+  // Título o texto, sin mayúsculas ni tildes (lib/search.js).
+  const filteredNotes = notes.filter((note) => matchesTag(note, tagFilter) && noteMatches(note, activeSearchTerm));
 
   const sortedNotes = [...filteredNotes].sort((a, b) => {
     if (sortOption === "recent") {
@@ -308,6 +319,15 @@ export const Home = () => {
     return 0;
   });
 
+  // Búsqueda en vivo: el tablero se filtra mientras escribes. Esperamos
+  // 250 ms desde la última tecla ("debounce") para no reescribir la URL ni
+  // recolocar las notas con cada letra. Enter aplica la búsqueda al momento.
+  useEffect(() => {
+    if (searchTerm.trim() === activeSearchTerm) return undefined;
+    const timer = setTimeout(() => setView({ query: searchTerm }), 250);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
   const handleSearch = (e) => {
     e.preventDefault();
     setView({ query: searchTerm });
@@ -318,7 +338,13 @@ export const Home = () => {
     setView({ query: "" });
   };
 
-  const countLabel = activeSearchTerm
+  // "Ver todas las notas": quita búsqueda y etiqueta a la vez.
+  const showAll = () => {
+    setSearchTerm("");
+    setView({ query: "", tag: "" });
+  };
+
+  const countLabel = activeSearchTerm || tagFilter
     ? `${sortedNotes.length} de ${notes.length} ${notes.length === 1 ? "nota" : "notas"}`
     : `${notes.length} ${notes.length === 1 ? "nota" : "notas"}`;
 
@@ -365,9 +391,9 @@ export const Home = () => {
 
         {/* Buscador y orden */}
         <div className="tw:mt-8 tw:flex tw:flex-col tw:gap-4 tw:md:flex-row tw:md:items-center tw:md:justify-between">
-          <form onSubmit={handleSearch} role="search" className="tw:flex tw:w-full tw:max-w-md tw:items-center tw:gap-2">
+          <form onSubmit={handleSearch} role="search" className="tw:flex tw:w-full tw:max-w-md tw:items-center">
             <label htmlFor={SEARCH_INPUT_ID} className="tw:sr-only">
-              Buscar en títulos de notas
+              Buscar notas
             </label>
             <div className="tw:relative tw:flex-1">
               <FiSearch
@@ -379,15 +405,39 @@ export const Home = () => {
                 id={SEARCH_INPUT_ID}
                 aria-keyshortcuts={shortcutsOn ? "/" : undefined}
                 type="search"
-                placeholder="Buscar en títulos de notas…"
+                placeholder="Buscar en las notas…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className={`tw:h-11 tw:w-full tw:rounded-full tw:border tw:border-gray-300 tw:bg-white tw:pr-4 tw:pl-11 tw:text-[15px] tw:text-gray-900 tw:placeholder:text-gray-500 tw:dark:border-night-800 tw:dark:bg-night-900 tw:dark:text-gray-100 tw:dark:placeholder:text-gray-400 ${focusRing}`}
+                // Escape vacía el buscador (y si ya está vacío, sale de él).
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && searchTerm) {
+                    e.preventDefault();
+                    clearSearch();
+                  }
+                }}
+                className={`tw:h-11 tw:w-full tw:rounded-full tw:border tw:border-gray-300 tw:bg-white tw:pr-12 tw:pl-11 tw:text-[15px] tw:text-gray-900 tw:placeholder:text-gray-500 tw:dark:border-night-800 tw:dark:bg-night-900 tw:dark:text-gray-100 tw:dark:placeholder:text-gray-400 tw:[&::-webkit-search-cancel-button]:hidden ${focusRing}`}
               />
+              {/* Botón propio para borrar: el del navegador (la "x" de
+                  type=search) es diminuto y cada navegador lo pinta distinto. */}
+              <AnimatePresence>
+                {searchTerm && (
+                  <motion.button
+                    type="button"
+                    onClick={() => {
+                      clearSearch();
+                      searchRef.current?.focus();
+                    }}
+                    aria-label="Borrar búsqueda"
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    className={`tw:absolute tw:top-1/2 tw:right-1 tw:-translate-y-1/2 tw:inline-flex tw:size-9 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:text-gray-500 tw:cursor-pointer tw:hover:bg-gray-100 tw:hover:text-gray-900 tw:dark:text-gray-400 tw:dark:hover:bg-night-800 tw:dark:hover:text-white ${focusRing}`}
+                  >
+                    <FiX size={18} aria-hidden="true" />
+                  </motion.button>
+                )}
+              </AnimatePresence>
             </div>
-            <button type="submit" className={`${btnPrimary} ${focusRing}`}>
-              Buscar
-            </button>
           </form>
 
           <SegmentedControl
@@ -398,6 +448,12 @@ export const Home = () => {
             pillId="sort-pill"
           />
         </div>
+
+        {!loading && !error && (
+          <div className="tw:mt-4">
+            <TagFilter tags={tagCounts} value={tagFilter} onChange={(tag) => setView({ tag })} total={notes.length} />
+          </div>
+        )}
 
         <AnimatePresence>
           {activeSearchTerm && (
@@ -431,14 +487,18 @@ export const Home = () => {
               }
             />
           ) : sortedNotes.length === 0 ? (
-            activeSearchTerm ? (
+            activeSearchTerm || tagFilter ? (
               <EmptyState
                 glyph="search"
                 color="blue"
                 title="No se encontraron notas"
-                text={`No hay notas que coincidan con “${activeSearchTerm}”.`}
+                text={
+                  activeSearchTerm
+                    ? `No hay notas que coincidan con “${activeSearchTerm}”${activeTagName ? ` en ${activeTagName}` : ""}.`
+                    : `No hay notas en ${activeTagName}.`
+                }
                 action={
-                  <button type="button" onClick={clearSearch} className={`${btnPrimary} ${focusRing}`}>
+                  <button type="button" onClick={showAll} className={`${btnPrimary} ${focusRing}`}>
                     Ver todas las notas
                   </button>
                 }
@@ -472,6 +532,7 @@ export const Home = () => {
                       isNew={freshIds.has(id)}
                       moreIndex={moreFrom != null && index >= moreFrom ? index - moreFrom : undefined}
                       landing={flight?.id === id}
+                      highlight={activeSearchTerm}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
                       onDelete={handleDelete}
