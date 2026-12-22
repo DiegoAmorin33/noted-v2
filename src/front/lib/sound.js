@@ -188,6 +188,38 @@ const SOUNDS = {
     noiseBurst({ at: t, duration: 0.12, type: "highpass", from: 1800, to: 4500, q: 0.7, peak: 0.9, attack: 0.01 });
     tone({ at: t + 0.1, duration: 0.07, from: 520, to: 260, peak: 0.45, attack: 0.002 });
   },
+  // ---- Borrar una nota (lib/deleteAnimations.js) ----
+  // Romper: "rsst-rsst", como rasgar el papel en dos tirones de mano, y el
+  // roce de las mitades al caer.
+  tear: (t) => {
+    noiseBurst({ at: t, duration: 0.12, type: "bandpass", from: 1500, to: 3000, q: 1, peak: 0.9, attack: 0.01 });
+    noiseBurst({ at: t + 0.16, duration: 0.16, type: "bandpass", from: 1300, to: 3400, q: 1, peak: 1, attack: 0.01 });
+    noiseBurst({ at: t + 0.34, duration: 0.3, type: "lowpass", from: 1200, to: 400, q: 0.5, peak: 0.2, attack: 0.05 });
+  },
+  // La bola de papel toca el suelo: un golpe sordo, cada bote más flojo.
+  thud: (t) => {
+    tone({ at: t, duration: 0.09, from: 190, to: 90, peak: 0.55, attack: 0.003 });
+    noiseBurst({ at: t, duration: 0.07, type: "bandpass", from: 1800, to: 900, q: 0.8, peak: 0.5, attack: 0.002 });
+  },
+  thudSoft: (t) => {
+    tone({ at: t, duration: 0.07, from: 210, to: 110, peak: 0.3, attack: 0.003 });
+    noiseBurst({ at: t, duration: 0.05, type: "bandpass", from: 1900, to: 1000, q: 0.8, peak: 0.28, attack: 0.002 });
+  },
+  thudLight: (t) => {
+    noiseBurst({ at: t, duration: 0.04, type: "bandpass", from: 2000, to: 1100, q: 0.8, peak: 0.15, attack: 0.002 });
+  },
+  // La bola rodando: un roce de papel suave que se apaga.
+  paperRoll: (t) => {
+    noiseBurst({ at: t, duration: 0.55, type: "bandpass", from: 2400, to: 1200, q: 0.7, peak: 0.12, attack: 0.03 });
+  },
+  // Avión: dos pliegues secos y un "fiuuu" que sube al salir volando.
+  fold: (t) => {
+    noiseBurst({ at: t, duration: 0.07, type: "bandpass", from: 2600, to: 1400, q: 1, peak: 0.6, attack: 0.004 });
+    noiseBurst({ at: t + 0.18, duration: 0.07, type: "bandpass", from: 2800, to: 1500, q: 1, peak: 0.6, attack: 0.004 });
+  },
+  whoosh: (t) => {
+    noiseBurst({ at: t, duration: 0.6, type: "bandpass", from: 500, to: 2600, q: 2, peak: 0.5, attack: 0.15 });
+  },
   // Nota nueva de otra persona: dos notas suaves que suben.
   incoming: (t) => {
     tone({ at: t, duration: 0.14, from: 660, peak: 0.25, attack: 0.01 });
