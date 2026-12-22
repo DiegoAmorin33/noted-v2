@@ -163,6 +163,30 @@ const SOUNDS = {
     noiseBurst({ at: t, duration: 0.06, type: "lowpass", from: 3200, to: 600, peak: 0.7, attack: 0.002 });
     noiseBurst({ at: t + 0.01, duration: 0.09, type: "bandpass", from: 1400, to: 500, q: 0.8, peak: 0.45 });
   },
+  // Cinta al pegar una nota nueva (lib/tapeAnimation.js).
+  // El rollo rodando: clics suaves de madera, cada vez más seguidos, como
+  // una carraca que gira cada vez más rápido.
+  tapeRoll: (t) => {
+    let at = t;
+    for (let i = 0; i < 11; i++) {
+      tone({ at, duration: 0.025, from: 1500 + i * 40, to: 900, peak: 0.16, attack: 0.002, type: "triangle" });
+      at += 0.07 - i * 0.004;
+    }
+  },
+  // El corte: un "ras" corto de ruido que baja de agudo a grave.
+  tapeRip: (t) => {
+    noiseBurst({ at: t, duration: 0.09, type: "bandpass", from: 5000, to: 1500, q: 1.1, peak: 1.8, attack: 0.003 });
+  },
+  // El dedo que presiona la cinta: un "tac" seco.
+  tapeTac: (t) => {
+    tone({ at: t, duration: 0.08, from: 320, to: 120, peak: 0.6, attack: 0.002 });
+    noiseBurst({ at: t, duration: 0.04, type: "lowpass", from: 2600, to: 700, peak: 0.5, attack: 0.002 });
+  },
+  // Una esquina que entra: un "fuip" que sube y un toque al pegarse.
+  tapePop: (t) => {
+    noiseBurst({ at: t, duration: 0.12, type: "highpass", from: 1800, to: 4500, q: 0.7, peak: 0.9, attack: 0.01 });
+    tone({ at: t + 0.1, duration: 0.07, from: 520, to: 260, peak: 0.45, attack: 0.002 });
+  },
   // Nota nueva de otra persona: dos notas suaves que suben.
   incoming: (t) => {
     tone({ at: t, duration: 0.14, from: 660, peak: 0.25, attack: 0.01 });
