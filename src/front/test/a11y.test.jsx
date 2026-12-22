@@ -10,6 +10,7 @@ import { KeyboardShortcuts } from "../components/KeyboardShortcuts";
 import { VoteButton } from "../ui/VoteButton";
 import { LoadingButton } from "../ui/LoadingButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { GuestWelcome } from "../components/GuestWelcome";
 import { ShareButton } from "../ui/ShareButton";
 import { TagFilter } from "../components/TagFilter";
 import { countTags } from "../lib/tagFilter";
@@ -35,6 +36,11 @@ const comment = { comment_id: 1, content: "Qué buena idea", username: "ana", fi
 
 describe("accesibilidad (axe-core)", () => {
   afterEach(() => closeShortcutsHelp());
+
+  it("portada para invitados", async () => {
+    const { container } = render(<MemoryRouter><main><GuestWelcome /></main></MemoryRouter>);
+    await check(container);
+  });
 
   it("botón de compartir", async () => {
     const { container } = render(<main><ShareButton title="Nota" url="https://example.com/noteDetail/1" /></main>);

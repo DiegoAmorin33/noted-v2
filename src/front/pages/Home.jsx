@@ -9,6 +9,7 @@ import { readFeed, saveFeed } from "../lib/feedCache";
 import { SEARCH_INPUT_ID, useShortcutsEnabled } from "../lib/shortcuts";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
+import GuestWelcome from "../components/GuestWelcome";
 import TagFilter from "../components/TagFilter";
 import { countTags, matchesTag } from "../lib/tagFilter";
 import { noteMatches } from "../lib/search";
@@ -353,6 +354,9 @@ export const Home = () => {
       <NewNotesPill count={pending.length} onClick={showNewNotes} />
       {flight && <FlyingNote key={flight.id} note={flight.note} from={flight.from} onLand={() => play("stick")} onDone={() => setFlight(null)} />}
       <div className="tw:mx-auto tw:max-w-[1600px] tw:px-4 tw:pt-10 tw:pb-10 tw:sm:px-6">
+        {/* Sin sesión: qué es Noted y cómo empezar (se puede cerrar). */}
+        <GuestWelcome />
+
         {/* Cabecera */}
         <motion.header
           initial={{ opacity: 0, y: 8 }}
