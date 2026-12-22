@@ -89,4 +89,47 @@ describe("sonidos", () => {
     unlockAudio();
     SOUND_NAMES.forEach((name) => expect(play(name)).toBe(true));
   });
+
+  describe("vibración", () => {
+    const setCoarse = (coarse) => {
+      window.matchMedia = vi.fn().mockReturnValue({ matches: coarse });
+    };
+    afterEach(() => {
+      delete navigator.vibrate;
+      delete window.matchMedia;
+    });
+
+    it("en el móvil, borrar una nota vibra además de sonar", () => {
+      navigator.vibrate = vi.fn();
+      setCoarse(true);
+      unlockAudio();
+      expect(play("crumple")).toBe(true);
+      expect(navigator.vibrate).toHaveBeenCalledWith([12, 30, 12, 30, 20]);
+    });
+
+    it("con ratón (sin pantalla táctil) no vibra", () => {
+      navigator.vibrate = vi.fn();
+      setCoarse(false);
+      unlockAudio();
+      play("like");
+      expect(navigator.vibrate).not.toHaveBeenCalled();
+    });
+
+    it("silenciado tampoco vibra", () => {
+      navigator.vibrate = vi.fn();
+      setCoarse(true);
+      unlockAudio();
+      setSoundEnabled(false);
+      play("like");
+      expect(navigator.vibrate).not.toHaveBeenCalled();
+    });
+
+    it("los sonidos sin vibración no vibran", () => {
+      navigator.vibrate = vi.fn();
+      setCoarse(true);
+      unlockAudio();
+      play("tick");
+      expect(navigator.vibrate).not.toHaveBeenCalled();
+    });
+  });
 });

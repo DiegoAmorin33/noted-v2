@@ -2,6 +2,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import { motion } from "motion/react";
 import { focusRing } from "./styles";
+import { play } from "../lib/sound";
 
 // Botones de "elige una opción" con una pastilla que se desliza a la elegida.
 // Lo usan el orden de las notas (Inicio) y el de los comentarios (detalle).
@@ -21,7 +22,11 @@ export const SegmentedControl = ({ options, value, onChange, label, pillId, size
           key={opt.value}
           type="button"
           aria-pressed={active}
-          onClick={() => onChange(opt.value)}
+          onClick={() => {
+            // "tic" solo si de verdad cambia (pulsar la opción ya elegida no suena).
+            if (!active) play("tick");
+            onChange(opt.value);
+          }}
           className={`tw:relative tw:whitespace-nowrap tw:rounded-full tw:border-0 tw:bg-transparent tw:font-semibold tw:cursor-pointer ${focusRing} ${
             size === "sm" ? "tw:min-h-9 tw:px-3 tw:text-[13px]" : "tw:min-h-10 tw:px-3 tw:text-[13px] tw:sm:px-4 tw:sm:text-sm"
           } ${

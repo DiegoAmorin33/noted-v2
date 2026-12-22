@@ -245,11 +245,13 @@ const Profile = () => {
     const result = await deleteNote(id);
     if (!result.ok) {
       toast.error(result.msg || "No se pudo eliminar la nota.");
-      return;
+      return false;
     }
     setNotes((prev) => prev.filter((n) => n.note_id !== id));
     actions.getFavorites(); // por si estaba en tus favoritos
     toast.success("Nota eliminada.");
+    // true: la tarjeta sabe que se borró de verdad y sale arrugándose.
+    return true;
   };
 
   const favorites = Array.isArray(store.favorites) ? store.favorites : [];

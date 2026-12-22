@@ -137,11 +137,13 @@ export const Home = () => {
     const result = await deleteNote(id);
     if (!result.ok) {
       toast.error(result.msg || "No se pudo eliminar la nota.");
-      return;
+      return false;
     }
     setNotes((prev) => prev.filter((n) => (n.note_id ?? n.id) !== id));
     if (isNoteFavorited(id)) actions.getFavorites();
     toast.success("Nota eliminada.");
+    // true: la tarjeta sabe que se borró de verdad y sale arrugándose.
+    return true;
   };
 
   const isNoteFavorited = (noteId) => {
