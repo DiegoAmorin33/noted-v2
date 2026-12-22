@@ -8,6 +8,7 @@ import { VoteButton } from "../ui/VoteButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
+import { play } from "../lib/sound";
 import { noteTransitionName } from "../lib/viewTransition";
 import { getTapeStyle } from "../lib/tape";
 import { popCorners, rollTape } from "../lib/tapeAnimation";
@@ -39,6 +40,34 @@ export const noteCardVariants = {
     transition: { duration: 0.35, ease: [0.2, 0.8, 0.2, 1], delay: Math.min(i, 12) * 0.03 },
   }),
 };
+
+// Al borrarla: el papel se arruga hasta hacerse una bola y cae.
+// - clipPath recorta la tarjeta con un polígono de 12 puntos. Empieza
+//   siendo el rectángulo entero; luego los puntos se meten hacia dentro de
+//   forma irregular (bordes arrugados) y al final forman una bola pequeña.
+//   Motion puede animar entre polígonos porque todos tienen los mismos 12
+//   puntos: interpola número a número.
+// - filter oscurece un poco el papel, como las sombras de los pliegues.
+// - Al final la bola gira y cae.
+// Los arrays son fotogramas clave: se pasa por cada valor en orden.
+const FLAT = "polygon(0% 0%, 25% 0%, 50% 0%, 75% 0%, 100% 0%, 100% 33%, 100% 66%, 100% 100%, 66% 100%, 33% 100%, 0% 100%, 0% 50%)";
+const BALL = "polygon(34% 33%, 44% 28%, 52% 33%, 61% 28%, 68% 37%, 63% 46%, 69% 57%, 61% 66%, 52% 62%, 44% 68%, 35% 61%, 39% 49%)";
+const CRUMPLE = {
+  clipPath: [
+    FLAT,
+    "polygon(6% 5%, 27% 11%, 51% 2%, 72% 12%, 95% 6%, 88% 33%, 97% 63%, 90% 93%, 63% 85%, 35% 97%, 8% 90%, 14% 52%)",
+    "polygon(22% 20%, 38% 14%, 53% 22%, 67% 12%, 80% 26%, 72% 42%, 84% 60%, 70% 78%, 55% 70%, 40% 82%, 24% 70%, 30% 48%)",
+    BALL,
+    BALL,
+  ],
+  filter: ["brightness(1)", "brightness(0.93)", "brightness(0.86)", "brightness(0.82)", "brightness(0.82)"],
+  rotate: [0, -3, 6, 14, 70],
+  y: [0, 0, 0, 0, 90],
+  opacity: [1, 1, 1, 1, 0],
+};
+const CRUMPLE_TIMING = { duration: 0.8, times: [0, 0.22, 0.45, 0.62, 1], ease: "easeInOut" };
+// Si la API no deja borrar, el papel se "desarruga" y vuelve a su sitio.
+const UNCRUMPLE = { clipPath: FLAT, filter: "brightness(1)", rotate: 0, y: 0, opacity: 1 };
 
 // Leve giro de cada post-it, siempre el mismo para la misma nota.
 const TILTS = [-0.9, 0.6, -0.5, 0.8, -0.7, 0.5];
@@ -98,6 +127,8 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // dos sentidos). Solo entonces le damos nombre de transición: el nombre
   // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
   const morphing = useViewTransitionState(detailPath);
+  // paper: la tarjeta (<article>), para arrugarla con animate() al borrarla.
+  const [paper, animate] = useAnimate();
 
   // ---------- La cinta ----------
   // Cada nota lleva una tira arriba o dos en las esquinas (lib/tape.js).
@@ -106,7 +137,6 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // un "pop". "landing" es true mientras la nota vuela desde el modal;
   // isNew son las notas que entran con el "pop" de burbuja (sin vuelo).
   const tape = getTapeStyle(id);
-  const [paper, animateTape] = useAnimate();
   const stripRef = useRef(null);
   const cornerRefs = [useRef(null), useRef(null)];
   const rollRef = useRef(null);
@@ -140,8 +170,8 @@ export const NoteCard = React.forwardRef(function NoteCard(
       const note = paper.current;
       if (!note) return;
       try {
-        if (tape.kind === "strip") await rollTape(animateTape, { note, strip: stripRef.current, roll: rollRef.current });
-        else await popCorners(animateTape, { note, corners: cornerRefs.map((r) => r.current) });
+        if (tape.kind === "strip") await rollTape(animate, { note, strip: stripRef.current, roll: rollRef.current });
+        else await popCorners(animate, { note, corners: cornerRefs.map((r) => r.current) });
       } finally {
         if (!cancelled) setTaping(false);
       }
@@ -227,6 +257,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
             to={detailPath}
             state={{ note }}
             viewTransition
+            onClick={() => play("flip")}
             className={`tw:rounded tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
           >
             {note.title || "Sin título"}
@@ -263,6 +294,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
               to={detailPath}
               state={{ note }}
               viewTransition
+              onClick={() => play("flip")}
               aria-label={`Comentarios (${note.comments_count || 0})`}
               className={`tw:inline-flex tw:min-h-11 tw:items-center tw:gap-1.5 tw:rounded-full tw:px-2 tw:text-sm tw:font-semibold tw:text-current tw:no-underline tw:opacity-80 tw:hover:opacity-100 ${focusRing}`}
             >
@@ -277,7 +309,19 @@ export const NoteCard = React.forwardRef(function NoteCard(
                   question="¿Borrar?"
                   confirmLabel="Sí"
                   cancelLabel="No"
-                  onConfirm={() => onDelete(note)}
+                  onConfirm={async () => {
+                    // Primero el papel se arruga (con su sonido) y DESPUÉS se
+                    // pide el borrado: si la lista quitara la tarjeta antes,
+                    // la animación se cortaría a medias.
+                    // Con "reducir movimiento" no hay animación, solo el sonido.
+                    play("crumple");
+                    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+                    if (!reduce && paper.current) await animate(paper.current, CRUMPLE, CRUMPLE_TIMING);
+                    const deleted = await onDelete(note);
+                    if (deleted === false && !reduce && paper.current) {
+                      animate(paper.current, UNCRUMPLE, { duration: 0.3 });
+                    }
+                  }}
                   label="Eliminar nota"
                   className={`tw:inline-flex tw:size-11 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:text-current tw:opacity-80 tw:cursor-pointer tw:hover:opacity-100 tw:hover:bg-white/50 tw:dark:hover:bg-white/10 ${focusRing}`}
                 >
