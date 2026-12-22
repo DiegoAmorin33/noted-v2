@@ -46,6 +46,7 @@ const dropIn = {
 // - Sin la API (navegadores antiguos) o con "reducir movimiento", el tema
 //   cambia de golpe, como antes.
 const switchThemeWithCircle = (event, toggleTheme) => {
+  play("toggle");
   const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (!document.startViewTransition || reduce) {
     toggleTheme();
