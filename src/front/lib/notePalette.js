@@ -10,28 +10,36 @@
 // que encuentra escritas tal cual en el código, no las que se construyen
 // juntando trozos de texto.
 
+// tape: el color de la cinta (ver .tape en tailwind.css). Es el contrario
+// del papel, para que la cinta destaque: coral sobre azul, turquesa sobre
+// naranja, rosa sobre verde...
 const PALETTES = {
   green: {
+    tape: "green",
     paper: "tw:bg-note-green-paper tw:dark:bg-note-green-paper-night",
     ink: "tw:text-note-green-ink tw:dark:text-note-green-ink-night",
     chip: "tw:bg-note-green-chip tw:text-note-green-ink tw:dark:bg-note-green-chip-night tw:dark:text-note-green-ink-night",
   },
   blue: {
+    tape: "blue",
     paper: "tw:bg-note-blue-paper tw:dark:bg-note-blue-paper-night",
     ink: "tw:text-note-blue-ink tw:dark:text-note-blue-ink-night",
     chip: "tw:bg-note-blue-chip tw:text-note-blue-ink tw:dark:bg-note-blue-chip-night tw:dark:text-note-blue-ink-night",
   },
   orange: {
+    tape: "orange",
     paper: "tw:bg-note-orange-paper tw:dark:bg-note-orange-paper-night",
     ink: "tw:text-note-orange-ink tw:dark:text-note-orange-ink-night",
     chip: "tw:bg-note-orange-chip tw:text-note-orange-ink tw:dark:bg-note-orange-chip-night tw:dark:text-note-orange-ink-night",
   },
   rose: {
+    tape: "rose",
     paper: "tw:bg-note-rose-paper tw:dark:bg-note-rose-paper-night",
     ink: "tw:text-note-rose-ink tw:dark:text-note-rose-ink-night",
     chip: "tw:bg-note-rose-chip tw:text-note-rose-ink tw:dark:bg-note-rose-chip-night tw:dark:text-note-rose-ink-night",
   },
   default: {
+    tape: "default",
     paper: "tw:bg-note-default-paper tw:dark:bg-note-default-paper-night",
     ink: "tw:text-note-default-ink tw:dark:text-note-default-ink-night",
     chip: "tw:bg-note-default-chip tw:text-note-default-ink tw:dark:bg-note-default-chip-night tw:dark:text-note-default-ink-night",
