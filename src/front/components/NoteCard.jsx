@@ -100,7 +100,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // dos sentidos). Solo entonces le damos nombre de transición: el nombre
   // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
   const morphing = useViewTransitionState(detailPath);
-  // paper: la tarjeta (<article>), para arrugarla con animate() al borrarla.
+  // paper: la tarjeta (<article>). animate() la arruga al borrarla y pega la cinta.
   const [paper, animate] = useAnimate();
 
   // ---------- La cinta ----------
