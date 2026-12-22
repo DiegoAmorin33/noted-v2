@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 
-// El orden y la búsqueda del tablero viven en la URL:
-//   /?orden=voted&q=pan
+// El orden, la búsqueda y la etiqueta del tablero viven en la URL:
+//   /?orden=voted&q=pan&etiqueta=deportes
 //
 // Por qué en la URL y no en un useState:
 // - Al abrir una nota y pulsar "Volver", la página de inicio se vuelve a
@@ -21,9 +21,13 @@ export const useFeedView = () => {
   const raw = params.get("orden");
   const sort = FEED_SORTS.includes(raw) ? raw : DEFAULT_SORT;
   const query = params.get("q") ?? "";
+  // La etiqueta se guarda en minúsculas: así "Deportes" y "deportes" son la
+  // misma y el enlace no depende de cómo se escribió.
+  const tag = (params.get("etiqueta") ?? "").toLowerCase();
 
-  // Cambia el orden, la búsqueda o las dos cosas en UNA llamada. Dos llamadas
-  // seguidas a setParams no se suman: la segunda pisaría a la primera.
+  // Cambia el orden, la búsqueda, la etiqueta o varias cosas en UNA llamada.
+  // Dos llamadas seguidas a setParams no se suman: la segunda pisaría a la
+  // primera.
   const setView = (changes) =>
     setParams(
       (prev) => {
@@ -37,10 +41,15 @@ export const useFeedView = () => {
           if (q) next.set("q", q);
           else next.delete("q");
         }
+        if ("tag" in changes) {
+          const t = (changes.tag || "").trim().toLowerCase();
+          if (t) next.set("etiqueta", t);
+          else next.delete("etiqueta");
+        }
         return next;
       },
       { replace: true, preventScrollReset: true }
     );
 
-  return { sort, query, setView };
+  return { sort, query, tag, setView };
 };

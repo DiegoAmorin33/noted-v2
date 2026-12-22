@@ -10,6 +10,8 @@ import { KeyboardShortcuts } from "../components/KeyboardShortcuts";
 import { VoteButton } from "../ui/VoteButton";
 import { LoadingButton } from "../ui/LoadingButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { TagFilter } from "../components/TagFilter";
+import { countTags } from "../lib/tagFilter";
 import { closeShortcutsHelp, openShortcutsHelp } from "../lib/shortcuts";
 
 // Prueba de accesibilidad automática con axe-core (la misma librería que usan
@@ -32,6 +34,12 @@ const comment = { comment_id: 1, content: "Qué buena idea", username: "ana", fi
 
 describe("accesibilidad (axe-core)", () => {
   afterEach(() => closeShortcutsHelp());
+
+  it("filtro de etiquetas", async () => {
+    const tags = countTags([{ tags: [{ name: "Deportes" }] }, { tags: [{ name: "Culinario" }] }]);
+    const { container } = render(<main><TagFilter tags={tags} value="deportes" onChange={() => {}} total={2} /></main>);
+    await check(container);
+  });
 
   it("pantalla vacía", async () => {
     const { container } = render(<main><EmptyState glyph="star" title="Aún no tienes favoritos" text="Pulsa la estrella." action={<a href="/">Explorar</a>} /></main>);
