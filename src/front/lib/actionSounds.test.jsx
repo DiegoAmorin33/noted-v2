@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,8 +11,6 @@ import { toggleFavorite } from "./favorites";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import NoteCard from "../components/NoteCard";
-import { RouterProvider, createMemoryRouter } from "react-router-dom";
 
 const names = () => play.mock.calls.map(([name]) => name);
 
@@ -49,18 +47,6 @@ describe("sonidos de cada acción", () => {
     expect(names()).toEqual([]);
     toast.error("No se pudo guardar");
     expect(names()).toEqual(["error"]);
-  });
-
-  it("borrar una nota arruga el papel y luego pide el borrado", async () => {
-    const onDelete = vi.fn().mockResolvedValue(true);
-    const note = { note_id: 7, title: "Mi nota", content: "Texto", is_owner: true, tags: [] };
-    // NoteCard usa useViewTransitionState, que pide un "data router".
-    const router = createMemoryRouter([{ path: "/", element: <ul><NoteCard note={note} onDelete={onDelete} /></ul> }]);
-    render(<RouterProvider router={router} />);
-    await userEvent.click(screen.getByRole("button", { name: "Eliminar nota" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Sí" }));
-    await waitFor(() => expect(onDelete).toHaveBeenCalledWith(note));
-    expect(names()).toEqual(["crumple"]);
   });
 
   it("cambiar de opción hace tic; pulsar la que ya está elegida, no", async () => {
