@@ -11,6 +11,8 @@ import { toggleFavorite } from "./favorites";
 import { toast } from "../ui/toast";
 import { VoteButton } from "../ui/VoteButton";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import NewNote, { closeNewNote, openNewNote } from "../components/NewNote";
+import { act } from "@testing-library/react";
 
 const names = () => play.mock.calls.map(([name]) => name);
 
@@ -59,5 +61,24 @@ describe("sonidos de cada acción", () => {
     expect(names()).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "B" }));
     expect(names()).toEqual(["tick"]);
+  });
+
+  it("escribir y borrar hacen un toque de papel y llegar al máximo hace toc", async () => {
+    localStorage.setItem("token", "t");
+    vi.spyOn(window, "fetch").mockResolvedValue({ ok: true, json: async () => [{ tag_id: 1, name: "Deportes" }] });
+    render(<NewNote />);
+    act(() => openNewNote());
+    const title = await screen.findByLabelText("Título");
+    await userEvent.type(title, "ab");
+    await userEvent.type(title, "{Backspace}");
+    expect(names()).toEqual(["type", "type", "erase"]);
+    play.mockClear();
+    // 30 es el máximo del título: ya hay 1 letra, escribimos 29 más.
+    await userEvent.type(title, "x".repeat(29));
+    expect(names().at(-1)).toBe("limit");
+    expect(names().filter((n) => n === "limit")).toHaveLength(1);
+    act(() => closeNewNote());
+    localStorage.removeItem("token");
+    vi.restoreAllMocks();
   });
 });

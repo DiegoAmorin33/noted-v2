@@ -204,6 +204,14 @@ export const NewNote = () => {
 
   // Al escribir en un campo con error, el error desaparece.
   const change = (field, value) => {
+    // Sonido de escribir: un toque de papel al añadir letras, otro más grave
+    // al borrarlas y un "toc" al llegar justo al máximo. Comparamos con lo
+    // que había antes.
+    const before = (field === "title" ? title : content).length;
+    const max = field === "title" ? MAX_TITLE : MAX_CONTENT;
+    if (value.length >= max && before < max) play("limit");
+    else if (value.length > before) play("type");
+    else if (value.length < before) play("erase");
     update({ [field]: value });
     if (restored) dismissRestored();
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));

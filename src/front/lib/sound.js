@@ -135,6 +135,10 @@ const tone = ({ at, duration, from, to = from, peak, attack = 0.005, type = "sin
 
 // ---------- Los sonidos ----------
 
+// Tres alturas para el toque de escribir (ver "type").
+const TYPE_FREQS = [900, 1050, 1200];
+let typeStep = 0;
+
 const SOUNDS = {
   // Papel que se despega: ruido que "raspa" con el filtro subiendo de grave
   // a agudo (como la tira de un post-it al levantarse), con pequeños tirones
@@ -268,6 +272,24 @@ const SOUNDS = {
   tick: (t) => {
     tone({ at: t, duration: 0.025, from: 2200, to: 1600, peak: 0.12, attack: 0.001, type: "triangle" });
   },
+  // Escribir en el post-it: un toque sordo y cortísimo, como la yema del
+  // dedo sobre el papel. Suena en cada letra, así que tiene que ser pequeño
+  // y no cansar: es ruido con filtro "lowpass" (solo graves, sin el siseo
+  // agudo) y dura 20 ms. Va rotando entre tres alturas (typeStep) para que
+  // no suene siempre idéntico.
+  type: (t) => {
+    const freq = TYPE_FREQS[typeStep++ % TYPE_FREQS.length];
+    noiseBurst({ at: t, duration: 0.02, type: "lowpass", from: freq, peak: 0.25, attack: 0.002 });
+  },
+  // Borrar letras: el mismo toque, más grave y un poco más largo.
+  erase: (t) => {
+    noiseBurst({ at: t, duration: 0.035, type: "lowpass", from: 450, peak: 0.3, attack: 0.003 });
+  },
+  // Llegar al máximo de caracteres: un "toc" suave, como chocar con el
+  // borde del papel. Avisa sin regañar (no es un error).
+  limit: (t) => {
+    tone({ at: t, duration: 0.09, from: 300, to: 220, peak: 0.28, attack: 0.003, type: "triangle" });
+  },
   // Cambiar el tema: el "clac" de un interruptor (un golpe grave y un clic).
   toggle: (t) => {
     noiseBurst({ at: t, duration: 0.025, type: "highpass", from: 3000, peak: 0.5, attack: 0.001 });
@@ -307,7 +329,9 @@ const vibrate = (name) => {
 export const SOUND_NAMES = Object.keys(SOUNDS);
 
 // Cuánto tiempo mínimo entre dos veces del mismo sonido (ms).
-const MIN_GAP_MS = { incoming: 30000 };
+// Escribir y borrar: como mucho uno cada 45 ms, aunque escribas muy rápido o
+// mantengas pulsada una tecla.
+const MIN_GAP_MS = { incoming: 30000, type: 45, erase: 45 };
 const lastPlayed = {};
 
 // Reproduce un sonido por su nombre. Devuelve true si sonó.
