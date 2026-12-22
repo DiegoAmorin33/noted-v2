@@ -150,21 +150,76 @@
 /*
  * Transición entre páginas (View Transitions API, la activa React Router con
  * <Link viewTransition>).
- * - El post-it que viaja (view-transition-name: note-<id>) usa la misma curva
- *   que el resto de animaciones (ver ui/motion.js) y dura 350 ms.
- * - El resto de la página (root) solo hace un fundido corto.
- * - Con "reducir movimiento" no hay animación: la página cambia sin más.
- * No va en una @layer: los pseudo-elementos ::view-transition-* no compiten
- * con Bootstrap ni con Tailwind.
+ *
+ * Durante la transición el navegador no pinta la página real: pinta "fotos"
+ * (pseudo-elementos ::view-transition-*). Por defecto, de cada cosa con nombre
+ * hay DOS fotos, la vieja y la nueva, y se funden una encima de la otra
+ * mientras su caja cambia de tamaño. Con el post-it eso se veía mal:
+ * - la foto de la tarjeta pequeña se estiraba al ancho del detalle y, como su
+ *   alto es "auto", se salía por abajo, semitransparente, encima de los
+ *   comentarios;
+ * - y el tablero entero se fundía encima del detalle.
+ *
+ * Ahora no se mezcla nada: en cada momento solo hay una foto visible.
  */
+
+/* El papel que viaja (view-transition-name: note-morph) usa la misma curva
+   que el resto de animaciones (ver ui/motion.js) y dura 350 ms. */
 ::view-transition-group(*) {
   animation-duration: 350ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-::view-transition-old(root),
+/* La página (root): la vieja desaparece en el acto y la nueva aparece con un
+   fundido corto desde el color del fondo. Nunca están las dos a la vez. */
+::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
 ::view-transition-new(root) {
-  animation-duration: 200ms;
+  animation: page-fade-in 200ms ease-out both;
+}
+@keyframes page-fade-in {
+  from { opacity: 0; }
+}
+
+/* La barra de arriba es igual en las dos páginas: con nombre propio se queda
+   quieta en vez de parpadear con el fundido. En el cambio de tema no lleva
+   nombre, porque ahí sí tiene que cambiar de color con el resto. */
+html:not(.theme-switching) .site-header {
+  view-transition-name: site-header;
+}
+
+/* El post-it: una sola foto, la del post-it GRANDE del detalle (es la que
+   tiene todo el texto). Se ajusta a la caja que crece o encoge con
+   object-fit: cover (llena la caja sin deformarse y recorta lo que sobra),
+   pegada arriba a la izquierda, que es donde está el título.
+   - Al abrir, el detalle es la página nueva: se ve la foto "new".
+   - Al volver, el detalle es la vieja: se ve la foto "old".
+   Sabemos en qué sentido vamos con :has(): si la página nueva tiene el
+   detalle ([data-note-detail]), estamos abriendo. */
+::view-transition-old(note-morph),
+::view-transition-new(note-morph) {
+  animation: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+  /* Sin esto, lo que object-fit "recorta" se sigue pintando fuera de la caja. */
+  overflow: clip;
+  /* Al recortar se pierden las esquinas y la sombra de la foto: se las
+     devolvemos aquí (6px = --radius-note; con el prefijo "tw" la variable
+     se llama distinto, por eso va el número). */
+  border-radius: 6px;
+  box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.15);
+}
+::view-transition-new(note-morph) {
+  opacity: 0;
+}
+:root:has([data-note-detail])::view-transition-new(note-morph) {
+  opacity: 1;
+}
+:root:has([data-note-detail])::view-transition-old(note-morph) {
+  opacity: 0;
 }
 
 /* Barra de tiempo de los avisos (ui/Toaster.jsx): se vacía de izquierda a

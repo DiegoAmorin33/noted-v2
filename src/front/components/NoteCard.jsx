@@ -9,7 +9,7 @@ import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
 import { play } from "../lib/sound";
-import { noteTransitionName } from "../lib/viewTransition";
+import { NOTE_TRANSITION_NAME } from "../lib/viewTransition";
 import { getTapeStyle } from "../lib/tape";
 import { popCorners, rollTape } from "../lib/tapeAnimation";
 
@@ -203,7 +203,7 @@ export const NoteCard = React.forwardRef(function NoteCard(
           Ocupa su hueco pero no se ve hasta que aterriza la copia. */}
       <article
         ref={paper}
-        style={morphing ? { viewTransitionName: noteTransitionName(id) } : undefined}
+        style={morphing ? { viewTransitionName: NOTE_TRANSITION_NAME } : undefined}
         className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:relative tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
         {/* Cinta washi: solo decora (aria-hidden, sin eventos de ratón). El
