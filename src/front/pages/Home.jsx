@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, stagger } from "motion/react";
-import { FiAlertCircle, FiArrowUp, FiRefreshCw, FiSearch } from "react-icons/fi";
+import { FiAlertCircle, FiArrowUp, FiRefreshCw, FiSearch, FiX } from "react-icons/fi";
 import { useNewNotes } from "../hooks/useNewNotes";
 import { useFeedView } from "../hooks/useFeedView";
 import { readFeed, saveFeed } from "../lib/feedCache";
@@ -11,6 +11,7 @@ import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import NoteCard from "../components/NoteCard";
 import TagFilter from "../components/TagFilter";
 import { countTags, matchesTag } from "../lib/tagFilter";
+import { noteMatches } from "../lib/search";
 import FlyingNote from "../components/FlyingNote";
 import { play } from "../lib/sound";
 import { NOTE_CREATED_EVENT } from "../components/NewNote";
@@ -299,12 +300,8 @@ export const Home = () => {
   const tagFilter = tagCounts.some((t) => t.key === activeTag) ? activeTag : "";
   const activeTagName = tagCounts.find((t) => t.key === tagFilter)?.name;
 
-  const filteredNotes = notes.filter((note) => {
-    if (!matchesTag(note, tagFilter)) return false;
-    if (!activeSearchTerm.trim()) return true;
-    const title = (note.title || "").toLowerCase();
-    return title.includes(activeSearchTerm.toLowerCase());
-  });
+  // Título o texto, sin mayúsculas ni tildes (lib/search.js).
+  const filteredNotes = notes.filter((note) => matchesTag(note, tagFilter) && noteMatches(note, activeSearchTerm));
 
   const sortedNotes = [...filteredNotes].sort((a, b) => {
     if (sortOption === "recent") {
@@ -320,6 +317,15 @@ export const Home = () => {
     }
     return 0;
   });
+
+  // Búsqueda en vivo: el tablero se filtra mientras escribes. Esperamos
+  // 250 ms desde la última tecla ("debounce") para no reescribir la URL ni
+  // recolocar las notas con cada letra. Enter aplica la búsqueda al momento.
+  useEffect(() => {
+    if (searchTerm.trim() === activeSearchTerm) return undefined;
+    const timer = setTimeout(() => setView({ query: searchTerm }), 250);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -381,9 +387,9 @@ export const Home = () => {
 
         {/* Buscador y orden */}
         <div className="tw:mt-8 tw:flex tw:flex-col tw:gap-4 tw:md:flex-row tw:md:items-center tw:md:justify-between">
-          <form onSubmit={handleSearch} role="search" className="tw:flex tw:w-full tw:max-w-md tw:items-center tw:gap-2">
+          <form onSubmit={handleSearch} role="search" className="tw:flex tw:w-full tw:max-w-md tw:items-center">
             <label htmlFor={SEARCH_INPUT_ID} className="tw:sr-only">
-              Buscar en títulos de notas
+              Buscar notas
             </label>
             <div className="tw:relative tw:flex-1">
               <FiSearch
@@ -395,15 +401,39 @@ export const Home = () => {
                 id={SEARCH_INPUT_ID}
                 aria-keyshortcuts={shortcutsOn ? "/" : undefined}
                 type="search"
-                placeholder="Buscar en títulos de notas…"
+                placeholder="Buscar en las notas…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className={`tw:h-11 tw:w-full tw:rounded-full tw:border tw:border-gray-300 tw:bg-white tw:pr-4 tw:pl-11 tw:text-[15px] tw:text-gray-900 tw:placeholder:text-gray-500 tw:dark:border-night-800 tw:dark:bg-night-900 tw:dark:text-gray-100 tw:dark:placeholder:text-gray-400 ${focusRing}`}
+                // Escape vacía el buscador (y si ya está vacío, sale de él).
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && searchTerm) {
+                    e.preventDefault();
+                    clearSearch();
+                  }
+                }}
+                className={`tw:h-11 tw:w-full tw:rounded-full tw:border tw:border-gray-300 tw:bg-white tw:pr-12 tw:pl-11 tw:text-[15px] tw:text-gray-900 tw:placeholder:text-gray-500 tw:dark:border-night-800 tw:dark:bg-night-900 tw:dark:text-gray-100 tw:dark:placeholder:text-gray-400 tw:[&::-webkit-search-cancel-button]:hidden ${focusRing}`}
               />
+              {/* Botón propio para borrar: el del navegador (la "x" de
+                  type=search) es diminuto y cada navegador lo pinta distinto. */}
+              <AnimatePresence>
+                {searchTerm && (
+                  <motion.button
+                    type="button"
+                    onClick={() => {
+                      clearSearch();
+                      searchRef.current?.focus();
+                    }}
+                    aria-label="Borrar búsqueda"
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    className={`tw:absolute tw:top-1/2 tw:right-1 tw:-translate-y-1/2 tw:inline-flex tw:size-9 tw:items-center tw:justify-center tw:rounded-full tw:border-0 tw:bg-transparent tw:text-gray-500 tw:cursor-pointer tw:hover:bg-gray-100 tw:hover:text-gray-900 tw:dark:text-gray-400 tw:dark:hover:bg-night-800 tw:dark:hover:text-white ${focusRing}`}
+                  >
+                    <FiX size={18} aria-hidden="true" />
+                  </motion.button>
+                )}
+              </AnimatePresence>
             </div>
-            <button type="submit" className={`${btnPrimary} ${focusRing}`}>
-              Buscar
-            </button>
           </form>
 
           <SegmentedControl
@@ -498,6 +528,7 @@ export const Home = () => {
                       isNew={freshIds.has(id)}
                       moreIndex={moreFrom != null && index >= moreFrom ? index - moreFrom : undefined}
                       landing={flight?.id === id}
+                      highlight={activeSearchTerm}
                       onVote={handleVote}
                       onToggleFavorite={toggleFavorite}
                       onDelete={handleDelete}

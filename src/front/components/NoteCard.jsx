@@ -8,6 +8,7 @@ import { VoteButton } from "../ui/VoteButton";
 import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
+import { Highlight } from "../ui/Highlight";
 import { play } from "../lib/sound";
 import { NOTE_TRANSITION_NAME } from "../lib/viewTransition";
 import { getTapeStyle } from "../lib/tape";
@@ -79,7 +80,7 @@ ActionButton.propTypes = {
 // una ref para sacarla del flujo mientras se anima su salida. En React 18 un
 // componente función solo recibe refs si se envuelve en forwardRef.
 export const NoteCard = React.forwardRef(function NoteCard(
-  { note, index = 0, userVote = 0, isFavorite = false, isNew = false, landing = false, moreIndex, onVote, onToggleFavorite, onDelete },
+  { note, index = 0, highlight = "", userVote = 0, isFavorite = false, isNew = false, landing = false, moreIndex, onVote, onToggleFavorite, onDelete },
   ref
 ) {
   const id = note.note_id ?? note.id;
@@ -233,11 +234,13 @@ export const NoteCard = React.forwardRef(function NoteCard(
             onClick={() => play("flip")}
             className={`tw:rounded tw:text-inherit tw:no-underline tw:hover:underline ${focusRing}`}
           >
-            {note.title || "Sin título"}
+            {note.title ? <Highlight text={note.title} query={highlight} /> : "Sin título"}
           </Link>
         </h2>
 
-        <p className="tw:m-0 tw:line-clamp-4 tw:text-sm tw:leading-relaxed tw:opacity-90">{note.content}</p>
+        <p className="tw:m-0 tw:line-clamp-4 tw:text-sm tw:leading-relaxed tw:opacity-90">
+          <Highlight text={note.content} query={highlight} />
+        </p>
 
         <div className="tw:mt-auto tw:flex tw:flex-col tw:gap-1 tw:pt-1">
           <span className="tw:truncate tw:text-[13px] tw:opacity-85" title={formatExact(date)}>
@@ -316,6 +319,8 @@ NoteCard.propTypes = {
   isFavorite: PropTypes.bool,
   isNew: PropTypes.bool,
   landing: PropTypes.bool,
+  // Texto buscado en el tablero: se resalta en el título y el contenido.
+  highlight: PropTypes.string,
   onVote: PropTypes.func,
   onToggleFavorite: PropTypes.func,
   onDelete: PropTypes.func,
