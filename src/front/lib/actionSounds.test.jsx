@@ -77,7 +77,7 @@ describe("sonidos de cada acción", () => {
     expect(names()).toEqual(["tick"]);
   });
 
-  it("escribir suena a lápiz, borrar a goma y llegar al máximo hace toc", async () => {
+  it("escribir y borrar hacen un toque de papel y llegar al máximo hace toc", async () => {
     localStorage.setItem("token", "t");
     vi.spyOn(window, "fetch").mockResolvedValue({ ok: true, json: async () => [{ tag_id: 1, name: "Deportes" }] });
     render(<NewNote />);
@@ -85,7 +85,7 @@ describe("sonidos de cada acción", () => {
     const title = await screen.findByLabelText("Título");
     await userEvent.type(title, "ab");
     await userEvent.type(title, "{Backspace}");
-    expect(names()).toEqual(["pencil", "pencil", "eraser"]);
+    expect(names()).toEqual(["type", "type", "erase"]);
     play.mockClear();
     // 30 es el máximo del título: ya hay 1 letra, escribimos 29 más.
     await userEvent.type(title, "x".repeat(29));
