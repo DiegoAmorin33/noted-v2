@@ -320,7 +320,7 @@ export const Home = () => {
     : `${notes.length} ${notes.length === 1 ? "nota" : "notas"}`;
 
   return (
-    <div className="ui-v2 tw:min-h-[70vh] tw:bg-white tw:font-sans tw:text-gray-900 tw:dark:bg-night-950 tw:dark:text-gray-100">
+    <div className="ui-v2 board-dots tw:min-h-[70vh] tw:bg-white tw:font-sans tw:text-gray-900 tw:dark:bg-night-950 tw:dark:text-gray-100">
       <PullIndicator distance={pull.distance} ready={pull.ready} refreshing={pull.refreshing} />
       <NewNotesPill count={pending.length} onClick={showNewNotes} />
       {flight && <FlyingNote key={flight.id} note={flight.note} from={flight.from} onLand={() => play("stick")} onDone={() => setFlight(null)} />}
