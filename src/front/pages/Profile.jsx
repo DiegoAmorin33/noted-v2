@@ -415,11 +415,11 @@ const Profile = () => {
             <dl className="tw:mt-6 tw:mb-0 tw:flex tw:gap-6 tw:text-sm">
               <div>
                 <dt className="tw:text-gray-500 tw:dark:text-gray-400">Notas</dt>
-                <dd className="tw:m-0 tw:font-display tw:text-xl tw:font-bold">{notes.length}</dd>
+                <dd className={statNumber}>{notes.length}</dd>
               </div>
               <div>
                 <dt className="tw:text-gray-500 tw:dark:text-gray-400">Favoritos</dt>
-                <dd className="tw:m-0 tw:font-display tw:text-xl tw:font-bold">
+                <dd className={statNumber}>
                   <Link to="/favorites" className="tw:text-inherit tw:no-underline tw:hover:underline">{favorites.length}</Link>
                 </dd>
               </div>
@@ -468,3 +468,8 @@ const Profile = () => {
 };
 
 export default Profile;
+
+// Zilla Slab dibuja por defecto cifras "de estilo antiguo": el 0 es tan bajo
+// como una "o" y parecía una letra. lining-nums pide las cifras de altura
+// completa, y tabular-nums que todas midan lo mismo.
+const statNumber = "tw:m-0 tw:font-display tw:text-xl tw:font-bold tw:lining-nums tw:tabular-nums";

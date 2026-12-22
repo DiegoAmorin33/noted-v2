@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Link, useViewTransitionState } from "react-router-dom";
-import { motion } from "motion/react";
+import { motion, useAnimate } from "motion/react";
 import { FiMessageSquare, FiStar, FiThumbsDown, FiThumbsUp, FiTrash2 } from "react-icons/fi";
 import ConfirmButton from "../ui/ConfirmButton";
 import { VoteButton } from "../ui/VoteButton";
@@ -9,6 +9,8 @@ import { getNotePalette, getTagName } from "../lib/notePalette";
 import { formatExact, formatRelative } from "../lib/dates";
 import { profilePath } from "../lib/usernames";
 import { noteTransitionName } from "../lib/viewTransition";
+import { getTapeStyle } from "../lib/tape";
+import { popCorners, rollTape } from "../lib/tapeAnimation";
 
 // Un post-it. Colores por etiqueta (claro y noche) en lib/notePalette.js.
 //
@@ -97,6 +99,60 @@ export const NoteCard = React.forwardRef(function NoteCard(
   // tiene que ser único en la página, y en el tablero hay muchas tarjetas.
   const morphing = useViewTransitionState(detailPath);
 
+  // ---------- La cinta ----------
+  // Cada nota lleva una tira arriba o dos en las esquinas (lib/tape.js).
+  // En una nota recién publicada, primero aparece la nota y después se pega
+  // la cinta: la tira la pone un rollo que rueda; las esquinas entran con
+  // un "pop". "landing" es true mientras la nota vuela desde el modal;
+  // isNew son las notas que entran con el "pop" de burbuja (sin vuelo).
+  const tape = getTapeStyle(id);
+  const [paper, animateTape] = useAnimate();
+  const stripRef = useRef(null);
+  const cornerRefs = [useRef(null), useRef(null)];
+  const rollRef = useRef(null);
+  const flew = useRef(landing);
+  const taped = useRef(false);
+  // El rollo solo existe en la página mientras anima.
+  const [taping, setTaping] = useState(false);
+
+  // useLayoutEffect (y no useEffect) para esconder la cinta antes de que el
+  // navegador pinte: si no, se vería un instante en su sitio y luego saltaría.
+  useLayoutEffect(() => {
+    if (landing) {
+      flew.current = true;
+      return;
+    }
+    if (taped.current || !(flew.current || isNew)) return;
+    taped.current = true;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    [stripRef, ...cornerRefs].forEach((r) => r.current && (r.current.style.opacity = "0"));
+    setTaping(true);
+    // cornerRefs es un array nuevo en cada render, pero sus refs no cambian.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing, isNew]);
+
+  // Ya con el rollo en la página, lanzamos la animación. Si la nota entró
+  // con el pop de burbuja, esperamos a que termine.
+  useEffect(() => {
+    if (!taping) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const note = paper.current;
+      if (!note) return;
+      try {
+        if (tape.kind === "strip") await rollTape(animateTape, { note, strip: stripRef.current, roll: rollRef.current });
+        else await popCorners(animateTape, { note, corners: cornerRefs.map((r) => r.current) });
+      } finally {
+        if (!cancelled) setTaping(false);
+      }
+    }, flew.current ? 80 : 450);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taping]);
+
   return (
     <motion.li
       ref={ref}
@@ -116,11 +172,27 @@ export const NoteCard = React.forwardRef(function NoteCard(
       {/* landing: la nota recién publicada está "en el aire" (FlyingNote).
           Ocupa su hueco pero no se ve hasta que aterriza la copia. */}
       <article
+        ref={paper}
         style={morphing ? { viewTransitionName: noteTransitionName(id) } : undefined}
-        className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
+        className={`ui-v2 ${landing ? "tw:invisible" : ""} tw:relative tw:flex tw:h-full tw:min-h-56 tw:flex-col tw:gap-2.5 tw:rounded-note tw:p-4 tw:font-sans tw:shadow-sm tw:transition-shadow tw:hover:shadow-xl tw:dark:shadow-black/40 ${palette.paper} ${palette.ink}`}
       >
+        {/* Cinta washi: solo decora (aria-hidden, sin eventos de ratón). El
+            color sale de la paleta de la nota y el estampado del id. */}
+        {tape.kind === "strip" ? (
+          <span ref={stripRef} aria-hidden="true" data-color={palette.tape} className={`tape tape-strip tape-${tape.pattern}`} />
+        ) : (
+          <>
+            <span ref={cornerRefs[0]} aria-hidden="true" data-color={palette.tape} className={`tape tape-corner tape-corner-left tape-${tape.pattern}`} />
+            <span ref={cornerRefs[1]} aria-hidden="true" data-color={palette.tape} className={`tape tape-corner tape-corner-right tape-${tape.secondPattern}`} />
+          </>
+        )}
+        {taping && tape.kind === "strip" && (
+          <span ref={rollRef} aria-hidden="true" data-color={palette.tape} style={{ opacity: 0 }} className={`tape-roll tape-${tape.pattern}`} />
+        )}
         <div className="tw:flex tw:items-center tw:justify-between tw:gap-2">
-          <span className={`tw:rounded-full tw:px-2.5 tw:py-1 tw:text-xs tw:font-semibold tw:tracking-wide ${palette.chip}`}>
+          {/* truncate: una etiqueta larga ("Relaciones amorosas") se corta con
+              "…" en vez de partirse en dos líneas; title enseña el nombre entero. */}
+          <span title={tagName || undefined} className={`tw:min-w-0 tw:truncate tw:rounded-full tw:px-2.5 tw:py-1 tw:text-xs tw:font-semibold tw:tracking-wide ${palette.chip}`}>
             {tagName || "Sin etiqueta"}
           </span>
           <ActionButton
