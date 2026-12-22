@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
+import { profileStats } from "../lib/profileStats";
 import { FiCamera, FiEdit2 } from "react-icons/fi";
 import { BACKEND_URL } from "../config";
 import useGlobalReducer from "../hooks/useGlobalReducer";
@@ -39,6 +40,7 @@ const Profile = () => {
   const { store, actions } = useGlobalReducer();
   const [profile, setProfile] = useState(null);
   const [notes, setNotes] = useState([]);
+  const stats = profileStats(notes);
   const [loading, setLoading] = useState(true);
   const [bio, setBio] = useState("");
   const [editingBio, setEditingBio] = useState(false);
@@ -414,7 +416,7 @@ const Profile = () => {
               </div>
             )}
 
-            <dl className="tw:mt-6 tw:mb-0 tw:flex tw:gap-6 tw:text-sm">
+            <dl className="tw:mt-6 tw:mb-0 tw:flex tw:flex-wrap tw:gap-x-8 tw:gap-y-4 tw:text-sm">
               <div>
                 <dt className="tw:text-gray-500 tw:dark:text-gray-400">Notas</dt>
                 <dd className={statNumber}>{notes.length}</dd>
@@ -425,7 +427,43 @@ const Profile = () => {
                   <Link to="/favorites" className="tw:text-inherit tw:no-underline tw:hover:underline">{favorites.length}</Link>
                 </dd>
               </div>
+              <div>
+                <dt className="tw:text-gray-500 tw:dark:text-gray-400">Me gusta recibidos</dt>
+                <dd className={statNumber}>{stats.likes}</dd>
+              </div>
+              <div>
+                <dt className="tw:text-gray-500 tw:dark:text-gray-400">Comentarios recibidos</dt>
+                <dd className={statNumber}>{stats.comments}</dd>
+              </div>
             </dl>
+
+            {/* De qué escribes: una barra con un trozo por etiqueta, del color
+                de sus post-its, que crece al entrar. La lista de debajo da los
+                mismos datos en texto (la barra sola no la lee un lector de
+                pantalla, por eso es aria-hidden). */}
+            {stats.tags.length > 0 && (
+              <div className="tw:mt-6">
+                <h2 className="tw:m-0 tw:mb-2 tw:text-sm tw:font-semibold tw:text-gray-500 tw:dark:text-gray-400">De qué escribes</h2>
+                <div aria-hidden="true" className="tw:flex tw:h-3 tw:w-full tw:max-w-md tw:gap-0.5 tw:overflow-hidden tw:rounded-full">
+                  {stats.tags.map((tag, i) => (
+                    <motion.span
+                      key={tag.name}
+                      initial={{ flexGrow: 0 }}
+                      animate={{ flexGrow: tag.count }}
+                      transition={{ duration: 0.6, delay: 0.1 + i * 0.08, ease: [0.2, 0.8, 0.2, 1] }}
+                      className={`tw:basis-0 tw:border tw:border-solid tw:border-black/10 tw:dark:border-white/10 ${tag.palette.chip}`}
+                    />
+                  ))}
+                </div>
+                <ul className="tw:m-0 tw:mt-3 tw:flex tw:list-none tw:flex-wrap tw:gap-2 tw:p-0">
+                  {stats.tags.map((tag) => (
+                    <li key={tag.name} className={`tw:rounded-full tw:px-3 tw:py-1 tw:text-xs tw:font-semibold ${tag.palette.chip}`}>
+                      {tag.name} · {tag.percent} %
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         </section>
 
