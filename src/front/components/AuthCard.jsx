@@ -48,7 +48,11 @@ export const GoogleSection = ({ onSuccess, onError, text = "continue_with" }) =>
         <span className="tw:h-px tw:flex-1 tw:bg-gray-200 tw:dark:bg-night-800" />o continúa con
         <span className="tw:h-px tw:flex-1 tw:bg-gray-200 tw:dark:bg-night-800" />
       </div>
-      <div className="tw:flex tw:justify-center">
+      {/* El botón de Google es un iframe con página en tema claro. Si el iframe
+          hereda color-scheme "dark" de la app, el navegador le pinta un fondo
+          blanco opaco (los esquemas no coinciden). Forzarlo a "light" deja el
+          fondo transparente; los colores del botón los decide theme="filled_black". */}
+      <div className="tw:flex tw:justify-center" style={{ colorScheme: "light" }}>
         <GoogleLogin
           onSuccess={onSuccess}
           onError={onError}
