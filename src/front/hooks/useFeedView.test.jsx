@@ -7,16 +7,19 @@ import { useFeedView } from "./useFeedView";
 
 // Pantalla mínima: enseña el orden y la búsqueda que lee de la URL, y la URL.
 const Probe = () => {
-  const { sort, query, setView } = useFeedView();
+  const { sort, query, tag, setView } = useFeedView();
   const location = useLocation();
   return (
     <>
       <p>orden: {sort}</p>
       <p>busqueda: {query || "(vacía)"}</p>
+      <p>etiqueta: {tag || "(todas)"}</p>
       <p>url: {location.search || "(sin parámetros)"}</p>
       <button type="button" onClick={() => setView({ sort: "voted" })}>votadas</button>
       <button type="button" onClick={() => setView({ sort: "recent", query: "" })}>limpiar</button>
       <button type="button" onClick={() => setView({ query: "  pan  " })}>buscar pan</button>
+      <button type="button" onClick={() => setView({ tag: "Deportes" })}>deportes</button>
+      <button type="button" onClick={() => setView({ tag: "" })}>todas</button>
     </>
   );
 };
@@ -52,5 +55,19 @@ describe("useFeedView", () => {
     expect(screen.getByText("busqueda: pan")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "limpiar" }));
     expect(screen.getByText("url: (sin parámetros)")).toBeInTheDocument();
+  });
+
+  it("la etiqueta se guarda en minúsculas y quitarla limpia la URL", async () => {
+    renderAt("/?q=pan");
+    await userEvent.click(screen.getByRole("button", { name: "deportes" }));
+    expect(screen.getByText("etiqueta: deportes")).toBeInTheDocument();
+    expect(screen.getByText("url: ?q=pan&etiqueta=deportes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "todas" }));
+    expect(screen.getByText("url: ?q=pan")).toBeInTheDocument();
+  });
+
+  it("lee la etiqueta de la URL sin importar las mayúsculas", () => {
+    renderAt("/?etiqueta=Salud%20Mental");
+    expect(screen.getByText("etiqueta: salud mental")).toBeInTheDocument();
   });
 });
